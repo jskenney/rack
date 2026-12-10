@@ -833,8 +833,9 @@ layout as it is, and the real differences are written in words as one entry:
 - An edit that was undone, or something added and removed again, records nothing.
 - `ids` lets a device, rack or cable show its own history, and lets a line in
   the History dialog jump to the item.
-- `by` is a name the user typed in this browser; it is not verified. A server
-  behind `api.save` knows who is logged on and may overwrite it.
+- `by` is always present, empty when no name was typed. The page does not
+  verify it; the server behind `api.save` knows who is logged on and sets it
+  on the newest entry.
 - At most `historyLimit` entries are kept (oldest dropped), 100 lines each.
 - Explorer arrangements are not recorded.
 
@@ -911,6 +912,51 @@ bond's name) plus an optional `networks: [{id, name, cidr, vlan, notes}]`.
 - **Path** — a breadth-first search over network cables gives the shortest
   route between two devices. A patch panel is not a junction: a route enters
   at one side of a port and leaves by the other side of the same port.
+
+### 5.19 Planned moves
+
+A device may carry `planned: { "rack": "<rack id>", "u": 12 }`: where it is
+going. Its `rack` and `u` still say where it is.
+
+- Set by **Plan a move…** (rack and U; empty U means the first free space) or
+  by Alt+drag in the rack view. Not offered for chassis nodes or zero-U devices.
+- A plan only has to lie inside the destination rack. It may point at a space
+  that is in use, because the occupant is often moving too (a swap, a shuffle
+  down the rack).
+- Drawn as a dashed outline at the destination, over whatever is there; the
+  device at its current place shows `→ rack U`. "Hide planned" hides both.
+- **Carry out move** places the device and removes the plan. It is refused
+  while anything stands in the space.
+- Issues: a destination rack that is gone, a destination outside the rack, a
+  space held by a device with no move planned, two plans for one space.
+- Removing a rack drops the plans into it. Plans are not copied by duplicate,
+  copy/paste or templates.
+- History words: "move to rack B U5 planned", "planned move … cancelled"; a
+  move carried out reads as an ordinary move.
+
+### 5.20 Rolling back
+
+Each history entry of the newest `rollbackDepth` saves (default 20) also holds
+`before`: for every item the save really changed, its value before, or `null`
+if the save added it.
+
+```json
+"before": { "devices": { "d1": { "id": "d1", "name": "web-1", "rack": "r1", "u": 5 }, "d9": null },
+            "cables": { "c4": null }, "name": "Old name" }
+```
+
+- Applying an entry's `before` to the layout gives the layout as it stood
+  before that save. **Restore to before this save** applies the unsaved
+  changes' reversal, then each entry's from the newest back to the chosen one.
+- It is offered only while that entry and every later one still hold `before`.
+  Older entries keep their words and lose `before`, which bounds the file size.
+- The restore is one change in the editor: Undo reverses it, nothing is saved
+  until the user saves, and the save records it as a new entry (so a restore
+  can itself be rolled back). The history list is never rewritten.
+- The result is checked like an opened file; if it is not a valid layout the
+  restore is refused and nothing changes.
+- Items put back are appended to their lists, so list order in the JSON may
+  differ from the original. Explorer arrangements are not restored.
 
 ## 6. Scale
 

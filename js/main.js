@@ -8,7 +8,7 @@ import { fetchJson, fetchOptionalJson, readJsonFile } from './io/load.js';
 import { findByName, readAddress } from './io/source.js';
 import { clearWorking, loadWorking, saveWorking, setWorkingSource } from './io/working.js';
 import {
-  addDevice, addRack, cablesOf, copyDevices, duplicateRack, mountZeroU, pasteDevices, placeDevice, removeDevice, templateProto, unrackDevice,
+  addDevice, addRack, cablesOf, cancelPlannedMove, canPlanMove, carryOutMove, copyDevices, planMove, duplicateRack, mountZeroU, pasteDevices, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
 import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
@@ -34,7 +34,7 @@ import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from '
 import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
 import { importDevices, parseCsv } from './model/import.js';
-import { describeChanges, withHistoryEntry } from './model/history.js';
+import { applyBefore, beforeOf, canRestoreBefore, describeChanges, restoreBefore, withHistoryEntry } from './model/history.js';
 import { showHistory } from './ui/history.js';
 import { moveRack, placeRack, rowList } from './model/rooms.js';
 import { carrierOf, locationText } from './model/chassis.js';
@@ -272,11 +272,51 @@ function goToLogon() {
   location.assign(url);
 }
 
+/**
+ * Put the layout back to how it stood before one of its saves (DESIGN.md 5.20).
+ * Unsaved changes go first, then that save and every later one. It is one
+ * undoable change, and is recorded as a new history entry at the next save.
+ */
+async function restoreTo(index) {
+  const { site, pending } = store.state;
+  const entry = site.history?.[index];
+  if (!entry || !canRestoreBefore(site, index)) return;
+  const later = site.history.length - index;
+  const unsaved = describeChanges(site, pending).length;
+  const date = new Date(entry.at);
+  const when = Number.isNaN(date.getTime()) ? 'that save' : `the save of ${date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+  const ok = await confirmAction(
+    'Restore the layout?',
+    `The layout will be put back to how it was before ${when}.`,
+    'Restore',
+    [
+      later === 1 ? 'That save is undone.' : `That save and the ${later - 1} after it are undone.`,
+      unsaved ? `Your ${unsaved} unsaved change${unsaved === 1 ? ' is' : 's are'} discarded too.` : null,
+      'Nothing is written until you save, and Undo brings everything back.',
+    ].filter(Boolean)
+  );
+  if (!ok) return;
+  let problem = null;
+  const done = store.change((draft) => {
+    applyBefore(draft, beforeOf(draft, pending));
+    restoreBefore(draft, index);
+    // What comes out of the history is checked like any file that is opened.
+    const check = parseSite(structuredClone(draft));
+    if (!check.ok) {
+      problem = check.errors[0];
+      return false;
+    }
+  });
+  if (done === false || problem) return showMessage(`The layout could not be restored: ${problem ?? 'nothing changed'}`);
+  store.select(null);
+  showMessage('Restored. Save to keep it, or Undo to go back.', 'info', { timeout: 6000 });
+}
+
 /** What a save adds to the layout: the next revision, the time, and a history entry for what changed. */
 function saveStamp(site) {
   const stamp = { revision: (Number.isInteger(site.revision) ? site.revision : 0) + 1, modified: new Date().toISOString() };
   const history = withHistoryEntry(site, store.state.pending, {
-    at: stamp.modified, revision: stamp.revision, by: authorName(), limit: store.state.config.historyLimit,
+    at: stamp.modified, revision: stamp.revision, by: authorName(), limit: store.state.config.historyLimit, rollbackDepth: store.state.config.rollbackDepth,
   });
   if (history.length) stamp.history = history;
   return stamp;
@@ -754,6 +794,33 @@ const explorerActions = {
 
 const actions = {
   change: (fn) => store.change(fn),
+  async planMove(id) {
+    const { site, config } = store.state;
+    const device = site.devices.find((d) => d.id === id);
+    if (!device || !site.racks.length) return;
+    const values = await formDialog({
+      title: `Plan a move for ${device.name}`,
+      text: 'The device stays where it is. Its destination is drawn as an outline until you carry the move out. Leave the position empty for the first free space.',
+      submitLabel: 'Plan move',
+      fields: [
+        { name: 'rack', label: 'To rack', value: device.planned?.rack ?? device.rack ?? site.racks[0].id, options: site.racks.map((r) => ({ value: r.id, label: r.name })) },
+        { name: 'u', label: 'Position (U)', value: device.planned ? String(device.planned.u) : '', placeholder: 'First free space' },
+      ],
+    });
+    if (!values) return;
+    const u = values.u === '' ? undefined : Number(values.u);
+    if (u !== undefined && !Number.isInteger(u)) return warn('Position must be a whole number.');
+    if (!store.change((draft) => planMove(draft, config, id, values.rack, u))) {
+      warn(u === undefined ? `That rack has no free space for ${device.name}.` : `${device.name} would not be inside that rack at U${u}.`);
+    }
+  },
+  cancelMove: (id) => store.change((draft) => cancelPlannedMove(draft, id)),
+  carryOutMove(id) {
+    const device = store.state.site.devices.find((d) => d.id === id);
+    if (!store.change((draft) => carryOutMove(draft, store.state.config, id))) {
+      warn(`${device?.name ?? 'That device'} cannot move yet: its planned space is still in use.`);
+    }
+  },
   select: (selection) => store.select(selection),
   startCabling,
   explore,
@@ -927,10 +994,10 @@ function render(state) {
   for (const button of el.layerMode.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.layer === state.layer));
   document.body.classList.toggle('power-layer', power);
   // Planned devices are drawn as outlines; they can be put away to see what is installed today.
-  const planned = site.devices.filter((d) => d.status === 'planned').length;
+  const planned = site.devices.filter((d) => d.status === 'planned' || d.planned).length;
   el.plannedToggle.hidden = !hasLayout || !inRacks || planned === 0;
   el.plannedToggle.textContent = state.hidePlanned ? `Show ${planned} planned` : `Hide ${planned} planned`;
-  el.plannedToggle.title = 'Devices with the status Planned are drawn as outlines. Hide them to see only what is installed.';
+  el.plannedToggle.title = 'Planned devices and planned moves are drawn as outlines. Hide them to see only what is installed, where it is now.';
   el.plannedToggle.setAttribute('aria-pressed', String(!state.hidePlanned));
   document.body.classList.toggle('hide-planned', state.hidePlanned && planned > 0);
   for (const button of el.cableMode.querySelectorAll('button')) {
@@ -1149,6 +1216,8 @@ function wireControls() {
       editable: !config.readOnly,
       saveLabel: api ? 'Save' : 'Save JSON',
       onAuthor: setAuthorName,
+      canRestore: (index) => canRestoreBefore(site, index),
+      onRestore: restoreTo,
       onPick: (id) => {
         const type = site.devices.some((d) => d.id === id) ? 'device' : site.racks.some((r) => r.id === id) ? 'rack' : site.cables.some((c) => c.id === id) ? 'cable' : null;
         if (!type) return showMessage('That item is no longer in the layout.', 'info', { timeout: 4000 });
@@ -1285,8 +1354,15 @@ function wireControls() {
     getState: () => store.state,
     canEdit: () => canEdit() && store.state.source !== null && !store.state.cabling,
     getPalette: palette,
-    place: (id, rackId, u) => {
-      store.change((draft) => placeDevice(draft, store.state.config, id, rackId, u));
+    place: (id, rackId, u, { plan = false } = {}) => {
+      // Alt+drag records where the device is going and leaves it where it is.
+      const device = store.state.site.devices.find((d) => d.id === id);
+      if (plan && canPlanMove(device)) {
+        store.change((draft) => planMove(draft, store.state.config, id, rackId, u));
+        showMessage(`Planned: ${device.name} will move here. It stays where it is until you carry the move out.`, 'info', { timeout: 5000 });
+      } else {
+        store.change((draft) => placeDevice(draft, store.state.config, id, rackId, u));
+      }
       store.select({ type: 'device', id });
     },
     create: (proto, rackId, u) => {

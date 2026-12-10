@@ -168,7 +168,7 @@ export function installDrag({ getState, canEdit, getPalette, place, create, resi
       if (target?.ok && target.height !== deviceHeight(done.device)) resize(done.device.id, target.u, target.height);
     } else if (target) {
       if (!target.ok) return;
-      if (done.device) place(done.device.id, target.rackId, target.u);
+      if (done.device) place(done.device.id, target.rackId, target.u, { plan: e.altKey });
       else create(done.proto, target.rackId, target.u);
     } else if (done.device && isRacked(done.device)) {
       const under = document.elementFromPoint(e.clientX, e.clientY);

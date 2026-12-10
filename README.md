@@ -119,6 +119,18 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   entries that mention it. You can give a name to record with your saves; it
   is typed, not verified. `historyLimit` in `config.json` sets how many saves
   are kept (default 200; 0 turns history off).
+- **Restoring:** each of the newest saves in the History dialog has
+  **Restore to before this save**. It undoes that save and every later one
+  (and any unsaved changes) in one step that Undo reverses; nothing is written
+  until you save, and the restore is then recorded as an entry of its own.
+  `rollbackDepth` in `config.json` sets how many saves stay restorable
+  (default 20; 0 turns it off).
+- **Planned moves:** choose **Plan a move…** in a device's details, or hold
+  Alt while dragging it, to record where it is going without moving it. The
+  destination is drawn as a dashed outline, and the device shows `→ rack U`.
+  **Carry out move** puts it there once the space is free; **Hide planned**
+  (bottom right) shows the layout as it stands today. Search `has:move` lists
+  every device with a move planned.
 - **Links** on a device open in a new tab. An **IPMI** link appears once the
   device's IPMI port has an IP address. Add site-wide links with `links` in
   `config.json`, for example
@@ -163,6 +175,10 @@ Neither file is part of this repository. Examples to copy from are in
 | `config.example.json` | Every config key with its default value |
 
 ## Saving to a server
+
+Every history entry the page writes has a `by` field (empty when no name was
+typed). The save API can set `by` on the last entry of `history` to the
+logged-on user before storing the layout.
 
 To keep the layout on your own server instead of in files, name three
 addresses in `config.json`:

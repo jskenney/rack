@@ -72,6 +72,8 @@ export const DEFAULTS = Object.freeze({
   warrantyWarnDays: 60,
   // How many saves the layout's change history keeps (0 turns history off).
   historyLimit: 200,
+  // How many of the newest saves can be undone from the History dialog (0 = none).
+  rollbackDepth: 20,
   // Links shown on a device. {ipmi} is the address of its IPMI port; also
   // {ip} (first address), {hostname}, {fqdn}, {name}, {serial}, {assetTag}.
   // A link appears only when the device records everything its address uses.

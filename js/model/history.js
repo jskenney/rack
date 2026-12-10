@@ -36,7 +36,8 @@ const PLAIN = {
   model: 'model', serial: 'serial', assetTag: 'asset tag', trackingNumber: 'tracking no.', owner: 'owner',
   weightKg: 'weight (kg)', purchased: 'purchase date', warrantyEnds: 'warranty end', powerW: 'power draw (W)', capacityW: 'capacity (W)', feed: 'feed',
 };
-const PLACE = ['rack', 'u', 'chassis', 'bay', 'mount'];
+const PLACE = ['rack', 'u', 'chassis', 'bay', 'mount', 'planned'];
+const AT = ['rack', 'u', 'chassis', 'bay', 'mount'];
 const WORDS = {
   ports: 'port details', portGroups: 'ports', cpus: 'CPUs', memory: 'memory', storage: 'storage', controllers: 'controllers', cards: 'add-in cards',
   psus: 'power supplies', firmware: 'firmware', software: 'software', custom: 'extra fields', tags: 'tags', notes: 'notes',
@@ -55,6 +56,7 @@ export function describeChanges(site, pending) {
   const devices = now('devices');
   const oldRack = (id) => racks.get(id) ?? pending.racks?.[id];
   const oldDevice = (id) => devices.get(id) ?? pending.devices?.[id];
+  const planned = (d) => `rack ${oldRack(d.planned.rack)?.name ?? '?'} U${d.planned.u}`;
   const place = (d) => {
     if (d.chassis) return `${oldDevice(d.chassis)?.name ?? 'a chassis'} bay ${d.bay ?? '?'}`;
     if (d.rack) return `rack ${oldRack(d.rack)?.name ?? '?'}${d.u ? ` U${d.u}` : d.mount ? ` zero-U ${d.mount}` : ''}`;
@@ -85,12 +87,17 @@ export function describeChanges(site, pending) {
     add(`Rack ${is.name}: ${parts.join('; ') || 'details changed'}`, id);
   });
   each('devices', (was, is, id) => {
-    if (!was && is) return add(`${is.name} added (${place(is)})`, id);
+    if (!was && is) return add(`${is.name} added (${place(is)})${is.planned ? `; move to ${planned(is)} planned` : ''}`, id);
     if (was && !is) return add(`${was.name} removed (was ${place(was)})`, id);
     if (!was || same(was, is)) return;
     const parts = [];
     if (was.name !== is.name) parts.push(`renamed from ${quote(was.name)}`);
-    if (PLACE.some((k) => was[k] !== is[k])) parts.push(`moved from ${place(was)} to ${place(is)}`);
+    if (AT.some((k) => was[k] !== is[k])) parts.push(`moved from ${place(was)} to ${place(is)}`);
+    if (!same(was.planned, is.planned)) {
+      const arrived = was.planned && !is.planned && is.rack === was.planned.rack && is.u === was.planned.u;
+      if (is.planned) parts.push(`move to ${planned(is)} planned`);
+      else if (!arrived) parts.push(`planned move to ${planned(was)} cancelled`);
+    }
     const other = new Set();
     for (const k of new Set([...Object.keys(was), ...Object.keys(is)])) {
       if (k === 'id' || k === 'name' || PLACE.includes(k) || same(was[k], is[k])) continue;
@@ -131,15 +138,82 @@ export function describeChanges(site, pending) {
  * The history list to save: the current one plus an entry for what changed.
  * Returns the list unchanged when nothing did. Oldest entries drop off past `limit`.
  */
-export function withHistoryEntry(site, pending, { at, by, revision, limit = 200 } = {}) {
+export function withHistoryEntry(site, pending, { at, by, revision, limit = 200, rollbackDepth = 20 } = {}) {
   const history = Array.isArray(site.history) ? site.history : [];
   if (!(limit > 0)) return history;
   const changes = describeChanges(site, pending || emptyPending());
   if (!changes.length) return history;
-  const entry = { at, revision, changes: changes.slice(0, MAX_LINES) };
-  if (by) entry.by = String(by).slice(0, 80);
+  // `by` is always written, empty when no name was given, so that a save API
+  // has a fixed place to record who is logged on.
+  const entry = { at, revision, by: by ? String(by).slice(0, 80) : '', changes: changes.slice(0, MAX_LINES) };
   if (changes.length > MAX_LINES) entry.more = changes.length - MAX_LINES;
-  return [...history, entry].slice(-limit);
+  if (rollbackDepth > 0) entry.before = beforeOf(site, pending || emptyPending());
+  const list = [...history, entry].slice(-limit);
+  // Only the newest saves stay restorable; older entries keep their words.
+  const keep = Math.max(0, rollbackDepth);
+  return list.map((e, i) => {
+    if (i >= list.length - keep || !e || typeof e !== 'object' || !('before' in e)) return e;
+    const { before, ...rest } = e;
+    return rest;
+  });
+}
+
+/**
+ * What a save replaced: for each item that really changed, its value before
+ * (null if the save added it). Applying it to the saved layout gives back
+ * the layout as it stood before that save.
+ */
+export function beforeOf(site, pending) {
+  const before = {};
+  for (const list of LISTS) {
+    const current = new Map((site[list] || []).map((x) => [x.id, x]));
+    for (const [id, was] of Object.entries(pending[list] || {})) {
+      const is = current.get(id) ?? null;
+      if (same(was, is)) continue;
+      (before[list] ??= {})[id] = was;
+    }
+  }
+  if ('name' in pending && pending.name !== (site.name ?? '')) before.name = pending.name;
+  return before;
+}
+
+/** Put back what one `before` record holds. Changes `site`. */
+export function applyBefore(site, before) {
+  if (!before || typeof before !== 'object') return;
+  for (const list of LISTS) {
+    const record = before[list];
+    if (!record || typeof record !== 'object') continue;
+    const items = Array.isArray(site[list]) ? site[list] : [];
+    const added = new Set(Object.keys(record).filter((id) => record[id] === null));
+    const kept = items.filter((x) => !added.has(x.id));
+    for (const [id, was] of Object.entries(record)) {
+      if (!was || typeof was !== 'object') continue;
+      const copy = { ...structuredClone(was), id };
+      const at = kept.findIndex((x) => x.id === id);
+      if (at >= 0) kept[at] = copy;
+      else kept.push(copy);
+    }
+    if (kept.length || Array.isArray(site[list])) site[list] = kept;
+  }
+  if (typeof before.name === 'string') site.name = before.name;
+}
+
+/** Whether the layout can be put back to before history entry `index` (every later save must be restorable too). */
+export function canRestoreBefore(site, index) {
+  const history = Array.isArray(site.history) ? site.history : [];
+  if (!Number.isInteger(index) || index < 0 || index >= history.length) return false;
+  return history.slice(index).every((e) => e && e.before && typeof e.before === 'object');
+}
+
+/**
+ * Put the layout back to how it stood before history entry `index` was
+ * saved, undoing that save and every later one, newest first. The history
+ * itself is kept: the restore is one more change, recorded at the next save.
+ */
+export function restoreBefore(site, index) {
+  if (!canRestoreBefore(site, index)) return false;
+  for (let i = site.history.length - 1; i >= index; i--) applyBefore(site, site.history[i].before);
+  return true;
 }
 
 /** Saved history lines that mention this device, rack or cable, newest first. */

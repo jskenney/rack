@@ -2550,3 +2550,75 @@ details.inspector-section details.inspector-section {
   font: inherit;
   cursor: pointer;
 }
+
+/* ---- planned moves: an outline at the destination ---- */
+
+.arrival {
+  cursor: pointer;
+}
+
+.arrival-body {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.arrival.selected > .arrival-body {
+  stroke-width: 2.5;
+}
+
+.arrival-text {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--accent);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+}
+
+.device-moving {
+  fill: var(--accent);
+  font-weight: 600;
+}
+
+.hide-planned .arrival,
+.hide-planned .device-moving {
+  display: none;
+}
+
+.planned-move {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--accent);
+  border-radius: 6px;
+}
+
+.planned-move .form-actions {
+  margin-top: 8px;
+}
+
+.history-entry h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history-restore {
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+@media print {
+  .arrival-body {
+    fill: none;
+    stroke: #555;
+  }
+
+  .arrival-text {
+    fill: #333;
+    stroke: #fff;
+  }
+}

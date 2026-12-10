@@ -9,10 +9,11 @@ const when = (iso) => {
 
 /**
  * @param {{history: object[], pending: {text: string}[], author: string, editable: boolean,
- *          saveLabel: string, onAuthor: (name: string) => void, onPick: (id: string) => void}} options
+ *          saveLabel: string, onAuthor: (name: string) => void, onPick: (id: string) => void,
+ *          canRestore: (index: number) => boolean, onRestore: (index: number) => void}} options
  */
-export function showHistory({ history, pending, author, editable, saveLabel, onAuthor, onPick }) {
-  const entries = [...history].reverse().filter((e) => e && Array.isArray(e.changes));
+export function showHistory({ history, pending, author, editable, saveLabel, onAuthor, onPick, canRestore, onRestore }) {
+  const entries = history.map((entry, index) => ({ entry, index })).reverse().filter(({ entry }) => entry && Array.isArray(entry.changes));
   const line = (change) => {
     const id = change.ids?.[0];
     return h('li', null, id
@@ -33,8 +34,14 @@ export function showHistory({ history, pending, author, editable, saveLabel, onA
             h('h3', { text: `Not saved yet — recorded when you choose ${saveLabel}` }),
             h('ul', null, pending.slice(0, 100).map((c) => h('li', null, h('span', { text: c.text })))))
         : null,
-      entries.map((entry) => h('section', { class: 'history-entry' },
-        h('h3', { text: [when(entry.at), entry.by, Number.isInteger(entry.revision) ? `revision ${entry.revision}` : null].filter(Boolean).join(' · ') }),
+      entries.map(({ entry, index }) => h('section', { class: 'history-entry' },
+        h('h3', null,
+          h('span', { text: [when(entry.at), entry.by, Number.isInteger(entry.revision) ? `revision ${entry.revision}` : null].filter(Boolean).join(' · ') }),
+          editable && canRestore?.(index)
+            ? h('button', { type: 'button', class: 'history-restore', text: 'Restore to before this save',
+                title: 'Put the layout back to how it was before this save, undoing it and every later save',
+                onclick: () => { dialog.close(); onRestore(index); } })
+            : null),
         h('ul', null, entry.changes.map(line), entry.more ? h('li', { class: 'hint', text: `…and ${entry.more} more changes` }) : null))),
       !entries.length && !pending.length
         ? h('p', { class: 'hint', text: 'Nothing recorded yet. Each save adds an entry listing what changed since the save before.' })

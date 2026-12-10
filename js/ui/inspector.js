@@ -8,7 +8,7 @@ import { historyFor } from '../model/history.js';
 import { deviceLinks, fillPattern, linkValues, safeUrl } from '../model/links.js';
 import { kindOf, statusOf } from '../config.js';
 import {
-  applyTemplate, cablesOf, duplicateDevice, firstFit, highestUsedUnit, mountZeroU, placeDevice,
+  applyTemplate, cablesOf, canPlanMove, duplicateDevice, firstFit, plannedBlockers, highestUsedUnit, mountZeroU, placeDevice,
   portGroupBlockers, removeRack, removeTemplate, saveAsTemplate, setOrDelete, unrackDevice,
 } from '../model/edit.js';
 import {
@@ -626,6 +626,31 @@ function cableSummary(cable, site, config) {
 // ---- device --------------------------------------------------------------
 
 /** Power draw for a device; capacity, feed and present load for a PDU. */
+/** A planned move: where the device is going, with buttons to carry it out or drop the plan. */
+function plannedMoveRows(device, site, actions) {
+  if (!canPlanMove(device)) return [];
+  if (!device.planned) {
+    return [h('div', { class: 'form-row' }, h('span', { text: 'Planned move' }),
+      h('button', { type: 'button', text: 'Plan a move…', title: 'Record where this device is going, without moving it yet. Alt+drag in the rack view does the same.',
+        onclick: () => actions.planMove(device.id) }))];
+  }
+  const rack = site.racks.find((r) => r.id === device.planned.rack);
+  const blockers = plannedBlockers(site, device);
+  return [
+    h('div', { class: 'planned-move' },
+      h('strong', { text: `Planned move to ${rack ? `rack ${rack.name}` : 'a missing rack'} U${device.planned.u}` }),
+      blockers.length
+        ? h('p', { class: 'hint', text: `In the way now: ${blockers.map((d) => d.name).join(', ')}.` })
+        : null,
+      h('div', { class: 'form-actions' },
+        h('button', { type: 'button', class: 'primary', text: 'Carry out move', disabled: blockers.length > 0 || !rack,
+          title: blockers.length ? 'The space is still in use' : 'The device has been moved: put it at its planned place',
+          onclick: () => actions.carryOutMove(device.id) }),
+        h('button', { type: 'button', text: 'Change…', onclick: () => actions.planMove(device.id) }),
+        h('button', { type: 'button', text: 'Cancel plan', onclick: () => actions.cancelMove(device.id) }))),
+  ];
+}
+
 function powerRows(device, site, edit, reject) {
   const wattInput = (name, key, title) =>
     h('input', {
@@ -852,6 +877,7 @@ function deviceForm(device, site, config, actions) {
           // Going back to full depth may collide with a device on the other face.
           if (isRacked(d) && !placeDevice(draft, config, d.id, d.rack, d.u)) return false;
         }) || reject(`${device.name} cannot be full depth here; the other side is occupied.`))),
+      ...plannedMoveRows(device, site, actions),
       ...powerRows(device, site, edit, reject),
       row('Notes', h('textarea', { name: 'notes', rows: 3, text: device.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
       template ? h('p', { class: 'hint', text: `Made from template “${template.name}”.` }) : null,

@@ -258,6 +258,7 @@
   },
   "warrantyWarnDays": 60,
   "historyLimit": 200,
+  "rollbackDepth": 20,
   "links": [
     {
       "label": "IPMI",

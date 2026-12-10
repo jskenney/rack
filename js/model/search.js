@@ -41,7 +41,7 @@ const PRESENT = {
   serial: (d) => has(d.serial), alert: (d) => has(d.alert?.text), ports: (d) => has(d.portGroups),
   cables: (d, site) => cablesOf(site, d.id).length > 0, warranty: (d) => has(d.warrantyEnds),
   owner: (d) => has(d.owner), model: (d) => has(d.model), tag: (d) => has(d.tags), tags: (d) => has(d.tags),
-  power: (d) => d.powerW > 0, weight: (d) => d.weightKg > 0, hostname: (d) => has(d.hostname),
+  move: (d) => Boolean(d.planned), power: (d) => d.powerW > 0, weight: (d) => d.weightKg > 0, hostname: (d) => has(d.hostname),
 };
 const within = (text, value) => String(text ?? '').toLowerCase().includes(value);
 const FILTERS = {

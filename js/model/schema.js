@@ -100,6 +100,28 @@ export function findIssues(site, config) {
   const devices = new Map(site.devices.map((d) => [d.id, d]));
   const byRack = new Map();
 
+  // Planned moves: where each device is going, checked against what stays put and against each other.
+  const movers = site.devices.filter((d) => isObject(d.planned));
+  const spot = (d) => ({ id: d.id, name: d.name, rack: d.planned.rack, u: d.planned.u, height: d.height, face: d.face });
+  movers.forEach((d, i) => {
+    const rack = racks.get(d.planned.rack);
+    if (!rack) return issues.push({ message: `${d.name} is planned to move to a rack that does not exist.`, device: d.id });
+    const top = d.planned.u + deviceHeight(d) - 1;
+    if (!Number.isInteger(d.planned.u) || d.planned.u < 1 || top > rackHeight(rack, config)) {
+      return issues.push({ message: `${d.name} is planned to move outside rack ${rack.name}.`, device: d.id, rack: rack.id });
+    }
+    const here = spot(d);
+    for (const other of site.devices) {
+      if (other.id === d.id || other.planned || !isRacked(other) || !devicesOverlap(here, other)) continue;
+      issues.push({ message: `${d.name} is planned to move to rack ${rack.name} U${d.planned.u}, where ${other.name} is and has no move planned.`, device: d.id, rack: rack.id });
+    }
+    for (const other of movers.slice(i + 1)) {
+      if (racks.has(other.planned.rack) && Number.isInteger(other.planned.u) && devicesOverlap(here, spot(other))) {
+        issues.push({ message: `${d.name} and ${other.name} are both planned to move to the same space in rack ${rack.name}.`, device: d.id, rack: rack.id });
+      }
+    }
+  });
+
   for (const d of site.devices) {
     if (d.rack == null) continue;
     const rack = racks.get(d.rack);

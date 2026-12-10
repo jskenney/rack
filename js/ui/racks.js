@@ -147,6 +147,7 @@ function drawDevice(device, y, ctx) {
   const line = s('text', { x: 12, y: tall ? 15 : U / 2 + 4, class: 'device-text' });
   line.append(s('tspan', { class: 'device-name', text: device.name }));
   if (alert) line.append(s('tspan', { dx: 8, class: 'device-alert', fill: alertColor, text: alert.text }));
+  if (device.planned) line.append(s('tspan', { dx: 8, class: 'device-moving', text: `→ ${ctx.rackNames.get(device.planned.rack) ?? '?'} U${device.planned.u}` }));
   if (!tall && device.role) line.append(s('tspan', { dx: 8, class: 'device-role', text: device.role }));
 
   const tooltip = [
@@ -154,6 +155,7 @@ function drawDevice(device, y, ctx) {
     device.role,
     status && status.label,
     alert && alert.text,
+    device.planned && `Planned move to rack ${ctx.rackNames.get(device.planned.rack) ?? '?'} U${device.planned.u}`,
     `U${device.u}${deviceHeight(device) > 1 ? `–${device.u + deviceHeight(device) - 1}` : ''}`,
   ]
     .filter(Boolean)
@@ -168,7 +170,7 @@ function drawDevice(device, y, ctx) {
       y,
       width: BAY,
       height,
-      class: `device kind-${kind.id}${device.status === 'planned' ? ' planned' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
+      class: `device kind-${kind.id}${device.status === 'planned' ? ' planned' : ''}${device.planned ? ' moving' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
       tabindex: 0,
       role: 'button',
       'aria-label': tooltip.replaceAll('\n', ', '),
@@ -202,6 +204,40 @@ function drawDevice(device, y, ctx) {
 }
 
 /** A zero-U device: a full-height strip beside the rack frame. */
+/** The outline of a device at the place it is planned to move to. Selecting it selects the device. */
+function drawArrival(device, y, ctx) {
+  const height = deviceHeight(device) * U;
+  const from = device.rack != null && Number.isInteger(device.u)
+    ? `rack ${ctx.rackNames.get(device.rack) ?? '?'} U${device.u}`
+    : 'unracked';
+  const tooltip = `${device.name}\nPlanned move from ${from}`;
+  const select = (e) => ctx.onSelect({ type: 'device', id: device.id }, e);
+  return s(
+    'svg',
+    {
+      x: GUTTER + RAIL, y, width: BAY, height,
+      class: `arrival${ctx.selectedId === device.id ? ' selected' : ''}`,
+      tabindex: 0,
+      role: 'button',
+      'aria-label': tooltip.replaceAll('\n', ', '),
+      'data-arrival': device.id,
+      onclick: (e) => {
+        e.stopPropagation();
+        select(e);
+      },
+      onkeydown: (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          select();
+        }
+      },
+    },
+    s('title', { text: tooltip }),
+    s('rect', { x: 1, y: 1, width: BAY - 2, height: height - 2, rx: 2, class: 'arrival-body' }),
+    s('text', { x: BAY - 10, y: U / 2 + 4, 'text-anchor': 'end', class: 'arrival-text', text: `→ ${device.name}` })
+  );
+}
+
 function drawStrip(device, x, height, ctx) {
   const { config, onSelect, matchIds, cablingFromId } = ctx;
   const kind = kindOf(config, device);
@@ -274,6 +310,15 @@ function drawRack(rack, devices, ctx) {
       svg.append(
         drawDevice(device, yOf(device.u, height), { ...ctx, selected: ctx.selectedId === device.id || ctx.multiIds.has(device.id) })
       );
+    }
+    // Planned moves: an outline where each device is going, drawn over whatever is there now.
+    for (const device of ctx.arriving.get(rack.id) || []) {
+      const height = deviceHeight(device);
+      const u = device.planned.u;
+      const face = deviceFace(device);
+      if (!Number.isInteger(u) || u < 1 || u + height - 1 > units) continue; // reported in Issues
+      if (face !== 'full' && face !== (ctx.face === 'rear' ? 'rear' : 'front')) continue;
+      svg.append(drawArrival(device, yOf(u, height), ctx));
     }
   };
   const mustDraw = !ctx.lazy || ctx.selectedRackId === rack.id || devices.some((d) => d.id === ctx.selectedId || d.id === ctx.cablingFromId || (ctx.nodes.get(d.id) || []).some((n) => n.id === ctx.selectedId || n.id === ctx.cablingFromId));
@@ -368,7 +413,12 @@ export function renderRacks(container, ctx) {
   ctx = { ...ctx, cabled: new Set(site.cables.flatMap((c) => [c.a, c.b]).filter((e) => e.port).map((e) => `${e.device}|${e.port}`)) };
   const byRack = new Map();
   const zeroU = new Map();
+  const arriving = new Map(); // rack id → devices with a planned move into it
   for (const device of site.devices) {
+    if (device.planned && !ctx.hidePlanned) {
+      if (!arriving.has(device.planned.rack)) arriving.set(device.planned.rack, []);
+      arriving.get(device.planned.rack).push(device);
+    }
     if (isZeroU(device)) {
       if (!zeroU.has(device.rack)) zeroU.set(device.rack, []);
       zeroU.get(device.rack).push(device);
@@ -377,7 +427,7 @@ export function renderRacks(container, ctx) {
     if (!byRack.has(device.rack)) byRack.set(device.rack, []);
     byRack.get(device.rack).push(device);
   }
-  ctx = { ...ctx, zeroU, multiIds: ctx.multiIds || new Set() };
+  ctx = { ...ctx, zeroU, arriving, rackNames: new Map(site.racks.map((r) => [r.id, r.name])), multiIds: ctx.multiIds || new Set() };
   let groups = rackGroups(site);
   if (scope?.racks) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => scope.racks.includes(r.id)) })).filter((g) => g.racks.length);
   else if (scope?.rack) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => r.id === scope.rack) })).filter((g) => g.racks.length);

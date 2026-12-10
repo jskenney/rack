@@ -2,7 +2,7 @@
 // side effects; the store wraps calls to provide undo and autosave.
 
 import { newId } from './ids.js';
-import { deviceFace, deviceHeight, fits, isRacked, rackHeight } from './placement.js';
+import { deviceFace, deviceHeight, devicesOverlap, fits, isRacked, isZeroU, rackHeight } from './placement.js';
 
 const find = (list, id) => list.find((item) => item.id === id);
 
@@ -23,7 +23,10 @@ export function addRack(site, config) {
 
 /** Remove a rack. Its devices are kept and become unracked. */
 export function removeRack(site, rackId) {
-  for (const device of site.devices) if (device.rack === rackId) unrackDevice(site, device.id);
+  for (const device of site.devices) {
+    if (device.rack === rackId) unrackDevice(site, device.id);
+    if (device.planned?.rack === rackId) delete device.planned;
+  }
   site.racks = site.racks.filter((r) => r.id !== rackId);
 }
 
@@ -87,6 +90,73 @@ export function mountZeroU(site, deviceId, rackId, side = 'right') {
   return true;
 }
 
+/**
+ * Planned moves (DESIGN.md 5.19). `device.planned = {rack, u}` records where
+ * a device is going while it stays where it is. A plan may point at a space
+ * that is still occupied — the occupant is often moving too — so only the
+ * rack's own range is enforced here; clashes are listed under Issues, and
+ * `carryOutMove` insists on a real fit.
+ */
+export function canPlanMove(device) {
+  return Boolean(device) && !device.chassis && !isZeroU(device);
+}
+
+export function planMove(site, config, deviceId, rackId, u) {
+  const device = find(site.devices, deviceId);
+  const rack = find(site.racks, rackId);
+  if (!canPlanMove(device) || !rack) return false;
+  const height = deviceHeight(device);
+  const face = deviceFace(device);
+  const spot = u ?? firstFit(site, config, rack, { height, face, ignoreId: device.id });
+  if (!Number.isInteger(spot) || spot < 1 || spot + height - 1 > rackHeight(rack, config)) return false;
+  if (device.rack === rack.id && device.u === spot) delete device.planned; // back where it is: no move
+  else device.planned = { rack: rack.id, u: spot };
+  return true;
+}
+
+export function cancelPlannedMove(site, deviceId) {
+  const device = find(site.devices, deviceId);
+  if (!device?.planned) return false;
+  delete device.planned;
+  return true;
+}
+
+/** Move a device to its planned place. Returns false, changing nothing, if it does not fit there now. */
+export function carryOutMove(site, config, deviceId) {
+  const device = find(site.devices, deviceId);
+  const plan = device?.planned;
+  if (!plan || !placeDevice(site, config, deviceId, plan.rack, plan.u)) return false;
+  delete device.planned;
+  return true;
+}
+
+/** The devices standing where this device's planned move would put it. */
+export function plannedBlockers(site, device) {
+  const plan = device?.planned;
+  if (!plan) return [];
+  const probe = { rack: plan.rack, u: plan.u, height: deviceHeight(device), face: deviceFace(device) };
+  return site.devices.filter((d) => d.id !== device.id && isRacked(d) && d.rack === plan.rack && devicesOverlap(probe, d));
+}
+
+/**
+ * Carry out every planned move that can be, repeating so that a device
+ * waiting for another to leave gets its turn. Returns how many moved; the
+ * rest (a swap, or a space still in use) keep their plans.
+ */
+export function carryOutAllMoves(site, config) {
+  let moved = 0;
+  for (let again = true; again; ) {
+    again = false;
+    for (const device of site.devices) {
+      if (device.planned && carryOutMove(site, config, device.id)) {
+        moved += 1;
+        again = true;
+      }
+    }
+  }
+  return moved;
+}
+
 export function unrackDevice(site, deviceId) {
   const device = find(site.devices, deviceId);
   if (!device) return;
@@ -116,7 +186,7 @@ export function removeDevice(site, deviceId) {
   for (const layout of Object.values(layouts)) delete layout[deviceId];
 }
 
-const UNIQUE_FIELDS = ['chassis', 'bay', 'serial', 'assetTag', 'trackingNumber', 'hostname', 'ports', 'alert', 'status'];
+const UNIQUE_FIELDS = ['planned', 'chassis', 'bay', 'serial', 'assetTag', 'trackingNumber', 'hostname', 'ports', 'alert', 'status'];
 const COMPONENT_LISTS = ['memory', 'storage', 'controllers', 'cards', 'psus'];
 
 /**
@@ -138,7 +208,7 @@ export function duplicateDevice(site, deviceId) {
 
 // Fields that describe one physical unit rather than a model.
 const NOT_IN_TEMPLATE = [
-  'id', 'rack', 'u', 'chassis', 'bay', 'name', 'hostname', 'domain', 'role', 'status', 'alert', 'notes', 'serial',
+  'id', 'rack', 'u', 'mount', 'planned', 'chassis', 'bay', 'name', 'hostname', 'domain', 'role', 'status', 'alert', 'notes', 'serial',
   'assetTag', 'trackingNumber', 'owner', 'purchased', 'warrantyEnds', 'ports', 'template', 'tags',
 ];
 
