@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rack</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <h1 id="title">Rack</h1>
+    <span id="source" class="source"></span>
+    <span class="spacer"></span>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button id="zoom-out" type="button" class="icon-button" aria-label="Zoom out">−</button>
+      <span id="zoom-level">100%</span>
+      <button id="zoom-in" type="button" class="icon-button" aria-label="Zoom in">+</button>
+    </div>
+    <button id="open-button" type="button">Open JSON</button>
+    <input id="file-input" type="file" accept=".json,application/json" hidden>
+  </header>
+
+  <div id="messages" class="messages"></div>
+
+  <main class="workspace">
+    <aside id="unracked" class="side-panel" hidden>
+      <h2>Unracked</h2>
+      <ul id="unracked-list" class="plain-list"></ul>
+    </aside>
+
+    <div class="canvas">
+      <div id="empty" class="empty" hidden>
+        <h2>No layout loaded</h2>
+        <p>Open a layout file, or drop one anywhere on this page.</p>
+        <div class="empty-actions">
+          <button id="empty-open" type="button" class="primary">Open JSON</button>
+          <button id="empty-example" type="button">Load the example</button>
+        </div>
+      </div>
+      <div id="racks" class="racks" hidden></div>
+    </div>
+
+    <aside id="inspector" class="side-panel inspector" aria-label="Details" hidden></aside>
+  </main>
+
+  <footer class="status-bar">
+    <span id="counts"></span>
+    <span id="legend" class="legend"></span>
+    <span class="spacer"></span>
+    <details id="issues" class="issues" hidden>
+      <summary id="issues-count"></summary>
+      <ul id="issues-list"></ul>
+    </details>
+  </footer>
+
+  <div id="drop-hint" class="drop-hint" hidden>Drop a layout JSON file to open it</div>
+</body>
+</html>

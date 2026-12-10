@@ -1,0 +1,135 @@
+// Validation and version migration for site.json (DESIGN.md section 4).
+//
+// The loaded object is kept as-is apart from filling in missing collections,
+// so any property this version does not know about survives a round trip.
+
+import { devicesOverlap, deviceHeight, isRacked, rackHeight } from './placement.js';
+
+export const SCHEMA_VERSION = 1;
+
+const COLLECTIONS = ['rooms', 'racks', 'templates', 'devices', 'cables'];
+
+export function emptySite() {
+  return {
+    schema: SCHEMA_VERSION,
+    revision: 0,
+    name: '',
+    rooms: [],
+    racks: [],
+    templates: [],
+    devices: [],
+    cables: [],
+  };
+}
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isName = (v) => typeof v === 'string' && v.trim() !== '';
+
+/**
+ * Check that `data` is a loadable layout.
+ * @returns {{ok: true, site: object} | {ok: false, errors: string[]}}
+ */
+export function parseSite(data) {
+  const errors = [];
+  if (!isObject(data)) return { ok: false, errors: ['The file is not a JSON object.'] };
+
+  const version = data.schema ?? SCHEMA_VERSION;
+  if (!Number.isInteger(version) || version < 1) {
+    errors.push('"schema" must be a whole number.');
+  } else if (version > SCHEMA_VERSION) {
+    errors.push(
+      `This file uses layout format ${version}; this version of the app reads up to ${SCHEMA_VERSION}.`
+    );
+  }
+
+  for (const key of COLLECTIONS) {
+    if (data[key] !== undefined && !Array.isArray(data[key])) errors.push(`"${key}" must be a list.`);
+  }
+  if (errors.length) return { ok: false, errors };
+
+  const site = data;
+  site.schema = SCHEMA_VERSION;
+  for (const key of COLLECTIONS) site[key] ??= [];
+
+  for (const key of COLLECTIONS) {
+    const seen = new Set();
+    site[key].forEach((item, i) => {
+      const where = `${key}[${i}]`;
+      if (!isObject(item)) return errors.push(`${where} is not an object.`);
+      if (typeof item.id !== 'string' || item.id === '') return errors.push(`${where} has no "id".`);
+      if (seen.has(item.id)) errors.push(`${where} repeats the id "${item.id}".`);
+      seen.add(item.id);
+      if ((key === 'racks' || key === 'devices') && !isName(item.name)) {
+        errors.push(`${where} (id "${item.id}") has no "name".`);
+      }
+    });
+  }
+  site.cables.forEach((cable, i) => {
+    if (!isObject(cable)) return;
+    for (const end of ['a', 'b']) {
+      if (!isObject(cable[end]) || typeof cable[end].device !== 'string') {
+        errors.push(`cables[${i}] end "${end}" does not name a device.`);
+      }
+    }
+  });
+
+  return errors.length ? { ok: false, errors } : { ok: true, site };
+}
+
+/**
+ * Problems that do not stop a layout loading (DESIGN.md 5.9).
+ * @returns {{message: string, device?: string, rack?: string}[]}
+ */
+export function findIssues(site, config) {
+  const issues = [];
+  const racks = new Map(site.racks.map((r) => [r.id, r]));
+  const devices = new Map(site.devices.map((d) => [d.id, d]));
+  const byRack = new Map();
+
+  for (const d of site.devices) {
+    if (d.rack == null) continue;
+    const rack = racks.get(d.rack);
+    if (!rack) {
+      issues.push({ message: `${d.name} refers to a rack that does not exist.`, device: d.id });
+      continue;
+    }
+    if (!Number.isInteger(d.u)) {
+      issues.push({ message: `${d.name} is in rack ${rack.name} but has no U position.`, device: d.id });
+      continue;
+    }
+    const top = d.u + deviceHeight(d) - 1;
+    if (d.u < 1 || top > rackHeight(rack, config)) {
+      issues.push({
+        message: `${d.name} (U${d.u}${top > d.u ? `–${top}` : ''}) is outside rack ${rack.name}.`,
+        device: d.id,
+        rack: rack.id,
+      });
+    }
+    if (!byRack.has(rack.id)) byRack.set(rack.id, []);
+    byRack.get(rack.id).push(d);
+  }
+
+  for (const [rackId, list] of byRack) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        if (isRacked(list[i]) && isRacked(list[j]) && devicesOverlap(list[i], list[j])) {
+          issues.push({
+            message: `${list[i].name} and ${list[j].name} overlap in rack ${racks.get(rackId).name}.`,
+            device: list[i].id,
+            rack: rackId,
+          });
+        }
+      }
+    }
+  }
+
+  site.cables.forEach((cable) => {
+    for (const end of ['a', 'b']) {
+      if (!devices.has(cable[end].device)) {
+        issues.push({ message: `Cable ${cable.label || cable.id} is attached to a device that does not exist.` });
+      }
+    }
+  });
+
+  return issues;
+}

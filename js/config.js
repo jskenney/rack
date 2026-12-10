@@ -1,0 +1,104 @@
+// Built-in defaults and merging with an optional config.json (DESIGN.md 2.3).
+
+export const DEFAULTS = Object.freeze({
+  title: 'Rack',
+  readOnly: false,
+  defaultRackHeight: 42,
+  uNumbering: 'bottom-up', // or 'top-down'
+  theme: 'auto', // 'light' | 'dark' | 'auto'
+  kinds: [
+    { id: 'server', label: 'Server', color: '#3b82c4' },
+    { id: 'switch', label: 'Switch', color: '#2e9e6b' },
+    { id: 'patch-panel', label: 'Patch panel', color: '#8a63d2' },
+    { id: 'storage', label: 'Storage', color: '#c77d1e' },
+    { id: 'kvm', label: 'KVM', color: '#4aa3a3' },
+    { id: 'ups', label: 'UPS', color: '#c2503f' },
+    { id: 'pdu', label: 'PDU', color: '#b5548f' },
+    { id: 'shelf', label: 'Shelf', color: '#8a8f98' },
+    { id: 'cable-manager', label: 'Cable manager', color: '#8a8f98' },
+    { id: 'blank', label: 'Blank', color: '#8a8f98' },
+    { id: 'other', label: 'Other', color: '#6b7280' },
+  ],
+  // shape: circle | ring | square | triangle | diamond | none
+  statuses: [
+    { id: 'in-service', label: 'In service', color: '#2e9e6b', shape: 'none' },
+    { id: 'planned', label: 'Planned', color: '#3b82c4', shape: 'ring' },
+    { id: 'spare', label: 'Spare', color: '#8a8f98', shape: 'circle' },
+    { id: 'degraded', label: 'Degraded', color: '#d99a00', shape: 'triangle' },
+    { id: 'failed', label: 'Failed', color: '#d43c2f', shape: 'square' },
+    { id: 'to-move', label: 'To move', color: '#3b82c4', shape: 'diamond' },
+    { id: 'retired', label: 'Retired', color: '#8a8f98', shape: 'ring' },
+  ],
+  severities: { info: '#3b82c4', warning: '#d99a00', critical: '#d43c2f' },
+  connectors: ['RJ45', 'SFP', 'SFP+', 'SFP28', 'QSFP+', 'QSFP28', 'QSFP-DD', 'LC', 'MPO'],
+  // Each group lists connectors that may be cabled to one another.
+  connectorCompatibility: [
+    ['RJ45'],
+    ['SFP', 'SFP+', 'SFP28'],
+    ['QSFP+', 'QSFP28', 'QSFP-DD'],
+    ['LC'],
+    ['MPO'],
+  ],
+  speeds: ['100M', '1G', '2.5G', '10G', '25G', '40G', '100G', '400G'],
+  cableTypes: ['Cat6', 'Cat6a', 'DAC', 'AOC', 'OM4', 'OS2'],
+  cableColors: ['blue', 'red', 'green', 'yellow', 'orange', 'purple', 'black', 'white', 'grey'],
+  customFields: [],
+});
+
+/**
+ * Merge a parsed config.json over the defaults. Lists replace the built-in
+ * list of the same name. Keys of the wrong type are ignored and reported.
+ * @returns {{config: object, warnings: string[]}}
+ */
+export function mergeConfig(overrides) {
+  const config = structuredClone(DEFAULTS);
+  const warnings = [];
+  if (overrides == null) return { config, warnings };
+  if (typeof overrides !== 'object' || Array.isArray(overrides)) {
+    return { config, warnings: ['config.json must contain a JSON object; using defaults.'] };
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (!(key in DEFAULTS)) {
+      config[key] = value; // unknown keys are carried, not rejected
+      continue;
+    }
+    const expected = DEFAULTS[key];
+    const sameType = Array.isArray(expected)
+      ? Array.isArray(value)
+      : typeof value === typeof expected && !Array.isArray(value);
+    if (!sameType) {
+      warnings.push(`config.json: "${key}" has the wrong type and was ignored.`);
+      continue;
+    }
+    config[key] = value;
+  }
+  if (!['bottom-up', 'top-down'].includes(config.uNumbering)) {
+    warnings.push('config.json: "uNumbering" must be "bottom-up" or "top-down".');
+    config.uNumbering = DEFAULTS.uNumbering;
+  }
+  if (!(Number.isInteger(config.defaultRackHeight) && config.defaultRackHeight > 0)) {
+    warnings.push('config.json: "defaultRackHeight" must be a positive whole number.');
+    config.defaultRackHeight = DEFAULTS.defaultRackHeight;
+  }
+  return { config, warnings };
+}
+
+export function kindOf(config, device) {
+  const id = device.kind || 'other';
+  return (
+    config.kinds.find((k) => k.id === id) ||
+    config.kinds.find((k) => k.id === 'other') || { id, label: id, color: '#6b7280' }
+  );
+}
+
+export function statusOf(config, device) {
+  if (!device.status) return null;
+  return (
+    config.statuses.find((s) => s.id === device.status) || {
+      id: device.status,
+      label: device.status,
+      color: '#8a8f98',
+      shape: 'circle',
+    }
+  );
+}

@@ -1,0 +1,175 @@
+{
+  "title": "Rack",
+  "readOnly": false,
+  "defaultRackHeight": 42,
+  "uNumbering": "bottom-up",
+  "theme": "auto",
+  "kinds": [
+    {
+      "id": "server",
+      "label": "Server",
+      "color": "#3b82c4"
+    },
+    {
+      "id": "switch",
+      "label": "Switch",
+      "color": "#2e9e6b"
+    },
+    {
+      "id": "patch-panel",
+      "label": "Patch panel",
+      "color": "#8a63d2"
+    },
+    {
+      "id": "storage",
+      "label": "Storage",
+      "color": "#c77d1e"
+    },
+    {
+      "id": "kvm",
+      "label": "KVM",
+      "color": "#4aa3a3"
+    },
+    {
+      "id": "ups",
+      "label": "UPS",
+      "color": "#c2503f"
+    },
+    {
+      "id": "pdu",
+      "label": "PDU",
+      "color": "#b5548f"
+    },
+    {
+      "id": "shelf",
+      "label": "Shelf",
+      "color": "#8a8f98"
+    },
+    {
+      "id": "cable-manager",
+      "label": "Cable manager",
+      "color": "#8a8f98"
+    },
+    {
+      "id": "blank",
+      "label": "Blank",
+      "color": "#8a8f98"
+    },
+    {
+      "id": "other",
+      "label": "Other",
+      "color": "#6b7280"
+    }
+  ],
+  "statuses": [
+    {
+      "id": "in-service",
+      "label": "In service",
+      "color": "#2e9e6b",
+      "shape": "none"
+    },
+    {
+      "id": "planned",
+      "label": "Planned",
+      "color": "#3b82c4",
+      "shape": "ring"
+    },
+    {
+      "id": "spare",
+      "label": "Spare",
+      "color": "#8a8f98",
+      "shape": "circle"
+    },
+    {
+      "id": "degraded",
+      "label": "Degraded",
+      "color": "#d99a00",
+      "shape": "triangle"
+    },
+    {
+      "id": "failed",
+      "label": "Failed",
+      "color": "#d43c2f",
+      "shape": "square"
+    },
+    {
+      "id": "to-move",
+      "label": "To move",
+      "color": "#3b82c4",
+      "shape": "diamond"
+    },
+    {
+      "id": "retired",
+      "label": "Retired",
+      "color": "#8a8f98",
+      "shape": "ring"
+    }
+  ],
+  "severities": {
+    "info": "#3b82c4",
+    "warning": "#d99a00",
+    "critical": "#d43c2f"
+  },
+  "connectors": [
+    "RJ45",
+    "SFP",
+    "SFP+",
+    "SFP28",
+    "QSFP+",
+    "QSFP28",
+    "QSFP-DD",
+    "LC",
+    "MPO"
+  ],
+  "connectorCompatibility": [
+    [
+      "RJ45"
+    ],
+    [
+      "SFP",
+      "SFP+",
+      "SFP28"
+    ],
+    [
+      "QSFP+",
+      "QSFP28",
+      "QSFP-DD"
+    ],
+    [
+      "LC"
+    ],
+    [
+      "MPO"
+    ]
+  ],
+  "speeds": [
+    "100M",
+    "1G",
+    "2.5G",
+    "10G",
+    "25G",
+    "40G",
+    "100G",
+    "400G"
+  ],
+  "cableTypes": [
+    "Cat6",
+    "Cat6a",
+    "DAC",
+    "AOC",
+    "OM4",
+    "OS2"
+  ],
+  "cableColors": [
+    "blue",
+    "red",
+    "green",
+    "yellow",
+    "orange",
+    "purple",
+    "black",
+    "white",
+    "grey"
+  ],
+  "customFields": []
+}

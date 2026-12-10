@@ -1,0 +1,8 @@
+{
+  "racks": [
+    { "id": "r1", "name": "A1" }
+  ],
+  "devices": [
+    { "id": "d1", "name": "web-01", "rack": "r1", "u": 20 }
+  ]
+}

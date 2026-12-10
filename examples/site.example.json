@@ -1,0 +1,1248 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "name": "Example rack",
+  "rooms": [
+    {
+      "id": "room1",
+      "name": "Server room",
+      "cols": 6,
+      "rows": [
+        {
+          "id": "rowA",
+          "name": "A"
+        },
+        {
+          "id": "rowAisle",
+          "name": "Aisle",
+          "aisle": "walkway"
+        },
+        {
+          "id": "rowB",
+          "name": "B"
+        }
+      ]
+    }
+  ],
+  "racks": [
+    {
+      "id": "r1",
+      "name": "R1",
+      "height": 42,
+      "row": "rowA",
+      "col": 2
+    }
+  ],
+  "templates": [],
+  "devices": [
+    {
+      "id": "d1",
+      "rack": "r1",
+      "name": "sw-data-01",
+      "kind": "switch",
+      "u": 40,
+      "role": "Server network",
+      "hostname": "sw-data-01",
+      "domain": "example.net",
+      "manufacturer": "Example Networks",
+      "portGroups": [
+        {
+          "id": "rj",
+          "count": 24,
+          "speed": "10G",
+          "connector": "RJ45",
+          "rows": 2,
+          "x": 0,
+          "y": 0,
+          "label": "10G copper"
+        },
+        {
+          "id": "sfp",
+          "count": 4,
+          "speed": "10G",
+          "connector": "SFP+",
+          "rows": 2,
+          "x": 13,
+          "y": 0,
+          "label": "SFP+"
+        },
+        {
+          "id": "q",
+          "count": 2,
+          "speed": "100G",
+          "connector": "QSFP28",
+          "role": "uplink",
+          "x": 16,
+          "y": 0,
+          "label": "Uplinks"
+        },
+        {
+          "id": "mgmt",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "mgmt",
+          "x": 19,
+          "y": 0,
+          "label": "Mgmt"
+        }
+      ],
+      "ports": {
+        "mgmt:1": {
+          "ip": "10.10.99.2",
+          "vlan": "99"
+        }
+      },
+      "model": "DS-2410"
+    },
+    {
+      "id": "d2",
+      "rack": "r1",
+      "name": "sw-mgmt-01",
+      "kind": "switch",
+      "u": 39,
+      "role": "Management network",
+      "hostname": "sw-mgmt-01",
+      "domain": "example.net",
+      "manufacturer": "Example Networks",
+      "portGroups": [
+        {
+          "id": "rj",
+          "count": 24,
+          "speed": "1G",
+          "connector": "RJ45",
+          "rows": 2,
+          "x": 0,
+          "y": 0,
+          "label": "1G copper"
+        },
+        {
+          "id": "sfp",
+          "count": 2,
+          "speed": "10G",
+          "connector": "SFP+",
+          "role": "uplink",
+          "x": 13,
+          "y": 0,
+          "label": "Uplinks"
+        },
+        {
+          "id": "mgmt",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "mgmt",
+          "x": 16,
+          "y": 0,
+          "label": "Mgmt"
+        }
+      ],
+      "ports": {
+        "mgmt:1": {
+          "ip": "10.10.99.3",
+          "vlan": "99"
+        }
+      },
+      "model": "MS-2401"
+    },
+    {
+      "id": "d3",
+      "rack": "r1",
+      "name": "Patch panel",
+      "kind": "patch-panel",
+      "u": 42,
+      "portGroups": [
+        {
+          "id": "p",
+          "count": 24,
+          "connector": "RJ45"
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "rack": "r1",
+      "name": "file-01",
+      "kind": "server",
+      "u": 35,
+      "height": 2,
+      "role": "File server (NFS)",
+      "hostname": "file-01",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.11",
+          "mac": "02:00:5e:10:01:0b",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.11",
+          "mac": "02:00:5e:10:00:0b",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-2200",
+      "cpus": [
+        {
+          "count": 2,
+          "model": "Example 32-core",
+          "cores": 32
+        }
+      ],
+      "memory": [
+        {
+          "count": 16,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ],
+      "storage": [
+        {
+          "count": 12,
+          "size": "16TB",
+          "type": "hdd"
+        },
+        {
+          "count": 2,
+          "size": "960GB",
+          "type": "ssd"
+        }
+      ],
+      "software": [
+        {
+          "name": "NFS"
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "rack": "r1",
+      "name": "web-01",
+      "kind": "server",
+      "u": 33,
+      "role": "Web server",
+      "hostname": "web-01",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.12",
+          "mac": "02:00:5e:10:01:0c",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.12",
+          "mac": "02:00:5e:10:00:0c",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-1100",
+      "cpus": [
+        {
+          "count": 1,
+          "model": "Example 16-core",
+          "cores": 16
+        }
+      ],
+      "memory": [
+        {
+          "count": 4,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ],
+      "serial": "EX-WEB-0001",
+      "assetTag": "A-1001"
+    },
+    {
+      "id": "d6",
+      "rack": "r1",
+      "name": "web-02",
+      "kind": "server",
+      "u": 32,
+      "role": "Web server",
+      "hostname": "web-02",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.13",
+          "mac": "02:00:5e:10:01:0d",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.13",
+          "mac": "02:00:5e:10:00:0d",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-1100",
+      "cpus": [
+        {
+          "count": 1,
+          "model": "Example 16-core",
+          "cores": 16
+        }
+      ],
+      "memory": [
+        {
+          "count": 4,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ],
+      "serial": "EX-WEB-0002",
+      "assetTag": "A-1002"
+    },
+    {
+      "id": "d7",
+      "rack": "r1",
+      "name": "web-03",
+      "kind": "server",
+      "u": 31,
+      "role": "Web server",
+      "hostname": "web-03",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.14",
+          "mac": "02:00:5e:10:01:0e",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.14",
+          "mac": "02:00:5e:10:00:0e",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-1100",
+      "cpus": [
+        {
+          "count": 1,
+          "model": "Example 16-core",
+          "cores": 16
+        }
+      ],
+      "memory": [
+        {
+          "count": 4,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ],
+      "status": "failed",
+      "alert": {
+        "text": "Hardware failure",
+        "severity": "critical"
+      }
+    },
+    {
+      "id": "d8",
+      "rack": "r1",
+      "name": "virt-01",
+      "kind": "server",
+      "u": 28,
+      "height": 2,
+      "role": "Virtualization host",
+      "hostname": "virt-01",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.15",
+          "mac": "02:00:5e:10:01:0f",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.15",
+          "mac": "02:00:5e:10:00:0f",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-2200",
+      "cpus": [
+        {
+          "count": 2,
+          "model": "Example 32-core",
+          "cores": 32
+        }
+      ],
+      "memory": [
+        {
+          "count": 16,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ]
+    },
+    {
+      "id": "d9",
+      "rack": "r1",
+      "name": "virt-02",
+      "kind": "server",
+      "u": 26,
+      "height": 2,
+      "role": "Virtualization host",
+      "hostname": "virt-02",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.16",
+          "mac": "02:00:5e:10:01:10",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.16",
+          "mac": "02:00:5e:10:00:10",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-2200",
+      "cpus": [
+        {
+          "count": 2,
+          "model": "Example 32-core",
+          "cores": 32
+        }
+      ],
+      "memory": [
+        {
+          "count": 16,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ]
+    },
+    {
+      "id": "d10",
+      "rack": "r1",
+      "name": "virt-03",
+      "kind": "server",
+      "u": 24,
+      "height": 2,
+      "role": "Virtualization host",
+      "hostname": "virt-03",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.17",
+          "mac": "02:00:5e:10:01:11",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.17",
+          "mac": "02:00:5e:10:00:11",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-2200",
+      "cpus": [
+        {
+          "count": 2,
+          "model": "Example 32-core",
+          "cores": 32
+        }
+      ],
+      "memory": [
+        {
+          "count": 16,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ],
+      "status": "degraded",
+      "alert": {
+        "text": "2 DIMM failures",
+        "severity": "warning"
+      }
+    },
+    {
+      "id": "d11",
+      "rack": "r1",
+      "name": "docker-01",
+      "kind": "server",
+      "u": 21,
+      "role": "Docker host",
+      "hostname": "docker-01",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.18",
+          "mac": "02:00:5e:10:01:12",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.18",
+          "mac": "02:00:5e:10:00:12",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-1100",
+      "cpus": [
+        {
+          "count": 1,
+          "model": "Example 16-core",
+          "cores": 16
+        }
+      ],
+      "memory": [
+        {
+          "count": 4,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ]
+    },
+    {
+      "id": "d12",
+      "rack": "r1",
+      "name": "docker-02",
+      "kind": "server",
+      "u": 20,
+      "role": "Docker host",
+      "hostname": "docker-02",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.19",
+          "mac": "02:00:5e:10:01:13",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.19",
+          "mac": "02:00:5e:10:00:13",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-1100",
+      "cpus": [
+        {
+          "count": 1,
+          "model": "Example 16-core",
+          "cores": 16
+        }
+      ],
+      "memory": [
+        {
+          "count": 4,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ]
+    },
+    {
+      "id": "d13",
+      "rack": "r1",
+      "name": "docker-03",
+      "kind": "server",
+      "u": 19,
+      "role": "Docker host (GPU)",
+      "hostname": "docker-03",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.20",
+          "mac": "02:00:5e:10:01:14",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.20",
+          "mac": "02:00:5e:10:00:14",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-1100",
+      "cpus": [
+        {
+          "count": 1,
+          "model": "Example 16-core",
+          "cores": 16
+        }
+      ],
+      "memory": [
+        {
+          "count": 4,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ],
+      "cards": [
+        {
+          "type": "GPU",
+          "slot": "1"
+        }
+      ]
+    },
+    {
+      "id": "d14",
+      "rack": "r1",
+      "name": "win-01",
+      "kind": "server",
+      "u": 16,
+      "height": 2,
+      "role": "Windows server",
+      "hostname": "win-01",
+      "domain": "example.net",
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ],
+      "ports": {
+        "ipmi:1": {
+          "ip": "10.10.99.21",
+          "mac": "02:00:5e:10:01:15",
+          "vlan": "99"
+        },
+        "lan:1": {
+          "ip": "10.10.0.21",
+          "mac": "02:00:5e:10:00:15",
+          "vlan": "10"
+        }
+      },
+      "manufacturer": "Example Systems",
+      "model": "ES-2200",
+      "cpus": [
+        {
+          "count": 2,
+          "model": "Example 32-core",
+          "cores": 32
+        }
+      ],
+      "memory": [
+        {
+          "count": 16,
+          "sizeGB": 32,
+          "type": "DDR4"
+        }
+      ],
+      "software": [
+        {
+          "name": "Windows Server"
+        }
+      ]
+    },
+    {
+      "id": "d15",
+      "rack": "r1",
+      "name": "Blank",
+      "kind": "blank",
+      "u": 38
+    },
+    {
+      "id": "d16",
+      "rack": "r1",
+      "name": "Blank",
+      "kind": "blank",
+      "u": 37
+    }
+  ],
+  "cables": [
+    {
+      "id": "c1",
+      "a": {
+        "device": "d4",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:1"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D01"
+    },
+    {
+      "id": "c2",
+      "a": {
+        "device": "d4",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:1"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M01"
+    },
+    {
+      "id": "c3",
+      "a": {
+        "device": "d5",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:2"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D02"
+    },
+    {
+      "id": "c4",
+      "a": {
+        "device": "d5",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:2"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M02"
+    },
+    {
+      "id": "c5",
+      "a": {
+        "device": "d6",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:3"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D03"
+    },
+    {
+      "id": "c6",
+      "a": {
+        "device": "d6",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:3"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M03"
+    },
+    {
+      "id": "c7",
+      "a": {
+        "device": "d7",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:4"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D04"
+    },
+    {
+      "id": "c8",
+      "a": {
+        "device": "d7",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:4"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M04"
+    },
+    {
+      "id": "c9",
+      "a": {
+        "device": "d8",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:5"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D05"
+    },
+    {
+      "id": "c10",
+      "a": {
+        "device": "d8",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:5"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M05"
+    },
+    {
+      "id": "c11",
+      "a": {
+        "device": "d9",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:6"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D06"
+    },
+    {
+      "id": "c12",
+      "a": {
+        "device": "d9",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:6"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M06"
+    },
+    {
+      "id": "c13",
+      "a": {
+        "device": "d10",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:7"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D07"
+    },
+    {
+      "id": "c14",
+      "a": {
+        "device": "d10",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:7"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M07"
+    },
+    {
+      "id": "c15",
+      "a": {
+        "device": "d11",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:8"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D08"
+    },
+    {
+      "id": "c16",
+      "a": {
+        "device": "d11",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:8"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M08"
+    },
+    {
+      "id": "c17",
+      "a": {
+        "device": "d12",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:9"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D09"
+    },
+    {
+      "id": "c18",
+      "a": {
+        "device": "d12",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:9"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M09"
+    },
+    {
+      "id": "c19",
+      "a": {
+        "device": "d13",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:10"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D10"
+    },
+    {
+      "id": "c20",
+      "a": {
+        "device": "d13",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:10"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M10"
+    },
+    {
+      "id": "c21",
+      "a": {
+        "device": "d14",
+        "port": "lan:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "rj:11"
+      },
+      "color": "blue",
+      "type": "Cat6a",
+      "label": "D11"
+    },
+    {
+      "id": "c22",
+      "a": {
+        "device": "d14",
+        "port": "ipmi:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:11"
+      },
+      "color": "yellow",
+      "type": "Cat6",
+      "label": "M11"
+    },
+    {
+      "id": "c23",
+      "a": {
+        "device": "d2",
+        "port": "sfp:1"
+      },
+      "b": {
+        "device": "d1",
+        "port": "sfp:1"
+      },
+      "color": "orange",
+      "type": "DAC",
+      "label": "UP1"
+    },
+    {
+      "id": "c24",
+      "a": {
+        "device": "d1",
+        "port": "mgmt:1"
+      },
+      "b": {
+        "device": "d2",
+        "port": "rj:24"
+      },
+      "color": "yellow",
+      "type": "Cat6"
+    }
+  ],
+  "modified": "2026-12-11T00:00:00Z",
+  "networks": [
+    {
+      "id": "n1",
+      "name": "Servers",
+      "cidr": "10.10.0.0/24",
+      "vlan": "10"
+    },
+    {
+      "id": "n2",
+      "name": "Management",
+      "cidr": "10.10.99.0/24",
+      "vlan": "99",
+      "notes": "IPMI and switch management"
+    }
+  ]
+}
