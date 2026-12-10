@@ -7,10 +7,16 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
 
 ## Using it
 
-- Open the page and choose **Open JSON**, drop a layout file anywhere on the
-  page, or choose **Load the example**.
-- To make a layout load automatically, place it next to `index.html` as
-  `site.json`.
+- Open the page and choose **Create a rack**, **Open JSON**, or **Load the
+  example**. Dropping a layout file anywhere on the page also opens it.
+- Drag devices from the left panel into a rack, between racks, or back to the
+  unracked list. Click a device or a rack name to edit it.
+- Arrow keys move the selected device one U; Shift + Left/Right moves it to
+  the neighbouring rack. Ctrl+Z undoes, Ctrl+Shift+Z redoes.
+- Changes are kept in your browser automatically. **Download JSON** saves the
+  layout as a file.
+- To publish a layout, place the downloaded file next to `index.html` as
+  `site.json`; it then loads for everyone who opens the page.
 - To change defaults (title, rack height, colours, vocabulary), place a
   `config.json` next to `index.html`.
 
@@ -36,5 +42,6 @@ Then open `http://localhost:8000/`. Tests run in the browser at
 
 ## Status
 
-Stage 1 of the build order: loading and a read-only rack view. Editing, drag
-and drop, and cabling follow.
+Stages 1 and 2 of the build order: loading, rack view, editing racks and
+devices, drag and drop, undo, autosave and download. Hardware detail editing,
+templates, and cabling follow.

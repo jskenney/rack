@@ -1,18 +1,53 @@
-// In-memory application state with change notification.
+// In-memory application state: the layout, selection, undo history and
+// whether there are changes that have not been downloaded.
 
 import { emptySite } from './model/schema.js';
 
-export function createStore(config) {
+const HISTORY_LIMIT = 100;
+
+/**
+ * @param {object} config
+ * @param {{persist?: (state: object) => void}} [options] `persist` is called
+ *   after every change to the layout so the working copy can be saved.
+ */
+export function createStore(config, { persist = () => {} } = {}) {
   const listeners = new Set();
+  const undoStack = [];
+  const redoStack = [];
   const state = {
     config,
     site: emptySite(),
     source: null, // human-readable origin of the layout, or null when empty
+    base: null, // {revision, modified} of the published layout this derives from
+    dirty: false, // changes not yet downloaded
     selected: null, // { type: 'device' | 'rack', id }
     zoom: 1,
+    canUndo: false,
+    canRedo: false,
   };
 
-  const notify = () => listeners.forEach((fn) => fn(state));
+  const notify = () => {
+    state.canUndo = undoStack.length > 0;
+    state.canRedo = redoStack.length > 0;
+    listeners.forEach((fn) => fn(state));
+  };
+
+  const dropStaleSelection = () => {
+    const sel = state.selected;
+    if (!sel) return;
+    const list = sel.type === 'rack' ? state.site.racks : state.site.devices;
+    if (!list.some((item) => item.id === sel.id)) state.selected = null;
+  };
+
+  const step = (from, to) => {
+    if (!from.length) return;
+    to.push(state.site);
+    state.site = from.pop();
+    state.dirty = true;
+    dropStaleSelection();
+    notify();
+    persist(state);
+  };
 
   return {
     state,
@@ -20,19 +55,55 @@ export function createStore(config) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    setSite(site, source) {
+    /** Replace the whole layout. Clears undo history. */
+    setSite(site, source, { dirty = false, base = null } = {}) {
       state.site = site;
       state.source = source;
+      state.base = base;
+      state.dirty = dirty;
       state.selected = null;
+      undoStack.length = 0;
+      redoStack.length = 0;
       notify();
+      persist(state);
+    },
+    /**
+     * Apply `fn(site)` as one undoable step. If `fn` returns false the layout
+     * is left untouched and no step is recorded.
+     */
+    change(fn) {
+      const before = structuredClone(state.site);
+      if (fn(state.site) === false) {
+        state.site = before;
+        notify();
+        return false;
+      }
+      undoStack.push(before);
+      if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+      redoStack.length = 0;
+      state.dirty = true;
+      if (state.source === null) state.source = 'New layout';
+      dropStaleSelection();
+      notify();
+      persist(state);
+      return true;
+    },
+    undo: () => step(undoStack, redoStack),
+    redo: () => step(redoStack, undoStack),
+    /** Record that the current layout has been written to a file. */
+    markSaved() {
+      state.dirty = false;
+      notify();
+      persist(state);
     },
     select(selection) {
       state.selected = selection;
       notify();
     },
     setZoom(zoom) {
-      state.zoom = Math.min(2, Math.max(0.5, zoom));
+      state.zoom = Math.min(2, Math.max(0.5, Math.round(zoom * 10) / 10));
       notify();
     },
+    refresh: notify,
   };
 }

@@ -4,15 +4,20 @@ import { kindOf, statusOf } from '../config.js';
 import { deviceHeight, isRacked, rackHeight } from '../model/placement.js';
 import { h, s } from './dom.js';
 
-const U = 20; // height of one rack unit
-const GUTTER = 28; // U numbers
-const RAIL = 8; // mounting rail on each side
-const BAY = 300; // usable device width
-const PAD = 6; // above and below the U space
+export const U = 20; // height of one rack unit
+export const GUTTER = 28; // U numbers
+export const RAIL = 8; // mounting rail on each side
+export const BAY = 300; // usable device width
+export const PAD = 6; // above and below the U space
 const WIDTH = GUTTER + RAIL + BAY + RAIL + 4;
 
 const byName = (a, b) =>
   String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: 'base' });
+
+// Rows count from the top of the rack downwards, whichever way units are
+// numbered. A device of height `h` whose lowest unit is `u` starts at this row.
+export const rowOfU = (u, h, units, bottomUp) => (bottomUp ? units - (u + h - 1) : u - 1);
+export const uOfRow = (row, h, units, bottomUp) => (bottomUp ? units - row - h + 1 : row + 1);
 
 export function sortedRacks(site) {
   return [...site.racks].sort(
@@ -42,7 +47,7 @@ function statusMarker(status, cx, cy) {
   }
 }
 
-function drawDevice(device, y, { config, selected, onSelect }) {
+function drawDevice(device, y, { config, selected, onSelect, editable }) {
   const height = deviceHeight(device) * U;
   const kind = kindOf(config, device);
   const status = statusOf(config, device);
@@ -98,7 +103,11 @@ function drawDevice(device, y, { config, selected, onSelect }) {
     line,
     tall && device.role ? s('text', { x: 12, y: 31, class: 'device-text device-role', text: device.role }) : null,
     marker && s('rect', { x: BAY - 26, y: 1.5, width: 25, height: Math.min(height, U * 2) - 3, class: 'device-body-fill' }),
-    marker
+    marker,
+    selected && editable
+      ? s('rect', { x: 0, y: height - 5, width: BAY, height: 5, class: 'resize-handle', 'data-resize': device.id },
+          s('title', { text: 'Drag to change height' }))
+      : null
   );
 }
 
@@ -109,7 +118,7 @@ function drawRack(rack, devices, ctx) {
   const bodyHeight = units * U;
   const total = bodyHeight + PAD * 2;
   // Top edge of a device whose lowest unit is `u`.
-  const yOf = (u, height = 1) => PAD + (bottomUp ? (units - (u + height - 1)) * U : (u - 1) * U);
+  const yOf = (u, height = 1) => PAD + rowOfU(u, height, units, bottomUp) * U;
 
   const svg = s('svg', {
     viewBox: `0 0 ${WIDTH} ${total}`,
@@ -118,6 +127,8 @@ function drawRack(rack, devices, ctx) {
     class: 'rack-svg',
     role: 'group',
     'aria-label': `Rack ${rack.name}`,
+    'data-rack': rack.id,
+    'data-units': units,
   });
   svg.append(
     s('rect', { x: GUTTER, y: 0.5, width: RAIL + BAY + RAIL, height: total - 1, rx: 3, class: 'rack-frame' }),
@@ -141,11 +152,24 @@ function drawRack(rack, devices, ctx) {
   const used = devices.reduce((n, d) => n + deviceHeight(d), 0);
   return h(
     'section',
-    { class: 'rack', 'data-rack': rack.id },
+    { class: `rack${ctx.selectedRackId === rack.id ? ' selected' : ''}` },
     h(
       'header',
       { class: 'rack-header' },
-      h('h2', { text: rack.name }),
+      h(
+        'h2',
+        null,
+        h('button', {
+          type: 'button',
+          class: 'rack-title',
+          text: rack.name,
+          title: 'Rack details',
+          onclick: (e) => {
+            e.stopPropagation();
+            ctx.onSelect({ type: 'rack', id: rack.id });
+          },
+        })
+      ),
       h('span', { class: 'rack-meta', text: `${used} of ${units}U used` })
     ),
     svg
@@ -155,6 +179,7 @@ function drawRack(rack, devices, ctx) {
 /**
  * Draw every rack side by side into `container`.
  * @param {{site: object, config: object, zoom: number, selectedId: string|null,
+ *          selectedRackId: string|null, editable: boolean,
  *          onSelect: (selection: object|null) => void}} ctx
  */
 export function renderRacks(container, ctx) {

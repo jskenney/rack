@@ -1,50 +1,85 @@
-// Startup: load config.json and site.json if present, then mount the UI.
+// Startup: load config.json and site.json if present, reconcile them with the
+// working copy saved in this browser, then mount the UI.
 
 import { mergeConfig } from './config.js';
+import { downloadJson } from './io/export.js';
 import { fetchOptionalJson, readJsonFile } from './io/load.js';
-import { isRacked } from './model/placement.js';
-import { findIssues, parseSite } from './model/schema.js';
+import { clearWorking, loadWorking, saveWorking } from './io/working.js';
+import {
+  addDevice, addRack, cablesOf, placeDevice, removeDevice, unrackDevice,
+} from './model/edit.js';
+import { GENERICS } from './model/generics.js';
+import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
+import { emptySite, findIssues, parseSite } from './model/schema.js';
 import { createStore } from './store.js';
+import { ask, confirmAction } from './ui/dialog.js';
 import { h } from './ui/dom.js';
+import { installDrag } from './ui/drag.js';
 import { renderInspector } from './ui/inspector.js';
-import { renderRacks } from './ui/racks.js';
+import { renderInventory } from './ui/inventory.js';
+import { renderRacks, sortedRacks } from './ui/racks.js';
 
 const EXAMPLE_URL = 'examples/site.example.json';
 
 const $ = (id) => document.getElementById(id);
-const el = {
-  title: $('title'),
-  source: $('source'),
-  racks: $('racks'),
-  empty: $('empty'),
-  inspector: $('inspector'),
-  unracked: $('unracked'),
-  unrackedList: $('unracked-list'),
-  messages: $('messages'),
-  counts: $('counts'),
-  issues: $('issues'),
-  issuesCount: $('issues-count'),
-  issuesList: $('issues-list'),
-  legend: $('legend'),
-  zoomLevel: $('zoom-level'),
-  fileInput: $('file-input'),
-  dropHint: $('drop-hint'),
-};
+const el = Object.fromEntries(
+  [
+    'title', 'site-name', 'source', 'save-state', 'racks', 'empty', 'inspector', 'inventory',
+    'messages', 'counts', 'issues', 'issues-count', 'issues-list', 'legend', 'zoom-level',
+    'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new',
+  ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)])
+);
 
 let store;
+let published = null; // { json, info: {revision, modified} } when site.json exists
+let storageWarned = false;
 
-function showMessage(text, kind = 'error') {
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const canEdit = () => !store.state.config.readOnly;
+const infoOf = (site) => ({ revision: site.revision ?? 0, modified: site.modified ?? null });
+const when = (iso) => (iso ? new Date(iso).toLocaleString() : 'unknown date');
+
+// ---- messages ------------------------------------------------------------
+
+function showMessage(text, kind = 'error', { actions = [], timeout = 0 } = {}) {
   const box = h(
     'div',
     { class: `message ${kind}`, role: kind === 'error' ? 'alert' : 'status' },
     h('span', { text }),
-    h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Dismiss', text: '×', onclick: () => box.remove() })
+    h(
+      'span',
+      { class: 'message-actions' },
+      actions.map((a) => h('button', { type: 'button', text: a.label, onclick: () => { box.remove(); a.run(); } })),
+      h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Dismiss', text: '×', onclick: () => box.remove() })
+    )
   );
   el.messages.append(box);
+  if (timeout) setTimeout(() => box.remove(), timeout);
+  return box;
 }
 
+const warn = (text) => showMessage(text, 'warning', { timeout: 6000 });
+
+// ---- loading and saving --------------------------------------------------
+
+let persistTimer = null;
+function persistNow() {
+  clearTimeout(persistTimer);
+  persistTimer = null;
+  const state = store.state;
+  if (state.source === null) return clearWorking();
+  if (!saveWorking(state) && !storageWarned) {
+    storageWarned = true;
+    showMessage('This browser could not save your working copy. Download the layout to keep your changes.', 'warning');
+  }
+}
+const persistSoon = () => {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(persistNow, 300);
+};
+
 /** Validate `data` and make it the current layout. Reports why if it cannot be. */
-function adoptSite(data, source) {
+function adoptSite(data, source, options) {
   const result = parseSite(data);
   if (!result.ok) {
     const shown = result.errors.slice(0, 5).join(' ');
@@ -53,60 +88,222 @@ function adoptSite(data, source) {
     return false;
   }
   el.messages.replaceChildren();
-  store.setSite(result.site, source);
+  store.setSite(result.site, source, { base: published?.info ?? null, ...options });
   return true;
+}
+
+/** Confirm before throwing away a layout the user has on screen. */
+async function okToReplace(incoming) {
+  const { site, source, dirty } = store.state;
+  if (source === null || (!dirty && site.racks.length + site.devices.length === 0)) return true;
+  return confirmAction(
+    `Replace the current layout with ${incoming}?`,
+    dirty ? 'The current layout has changes that have not been downloaded. They will be lost.' : '',
+    'Replace',
+    [`Current: ${source} — ${plural(site.racks.length, 'rack')}, ${plural(site.devices.length, 'device')}`]
+  );
 }
 
 async function openFile(file) {
   if (!file) return;
   const result = await readJsonFile(file);
   if (result.status === 'error') return showMessage(result.error);
-  adoptSite(result.data, file.name);
+  if (await okToReplace(file.name)) adoptSite(result.data, file.name);
 }
 
 async function loadExample() {
   const result = await fetchOptionalJson(EXAMPLE_URL);
-  if (result.status === 'ok') adoptSite(result.data, 'Example layout');
-  else showMessage(result.error || 'The example layout is not available on this server.');
+  if (result.status !== 'ok') return showMessage(result.error || 'The example layout is not available on this server.');
+  if (await okToReplace('the example layout')) adoptSite(result.data, 'Example layout');
 }
 
-function render(state) {
-  const { site, config, selected, zoom, source } = state;
-  const hasLayout = source !== null;
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function download() {
+  const { site } = store.state;
+  site.revision = (Number.isInteger(site.revision) ? site.revision : 0) + 1;
+  site.modified = new Date().toISOString();
+  downloadJson(site);
+  store.markSaved();
+}
 
+/** Drop the working copy and go back to the published layout, or to empty. */
+function discard() {
+  clearWorking();
+  el.messages.replaceChildren();
+  if (published) store.setSite(parseSite(JSON.parse(published.json)).site, 'site.json', { base: published.info });
+  else store.setSite(emptySite(), null);
+}
+
+async function confirmDiscard() {
+  const ok = await confirmAction(
+    'Discard local changes?',
+    published ? 'The layout will go back to the published site.json.' : 'The layout will be cleared.',
+    'Discard'
+  );
+  if (ok) discard();
+}
+
+/** Decide between the published layout and this browser's working copy (DESIGN.md 2.2). */
+async function chooseStartingLayout() {
+  const stored = loadWorking();
+  const work = stored && parseSite(stored.site).ok ? stored : null;
+  const usePublished = () => published && adoptSite(JSON.parse(published.json), 'site.json');
+  const useWork = () => store.setSite(work.site, work.source || 'Working copy', { dirty: work.dirty, base: work.base ?? null });
+  const localActions = [
+    { label: 'Download', run: download },
+    { label: 'Discard', run: confirmDiscard },
+  ];
+
+  if (!work) return usePublished();
+
+  const movedOn =
+    published &&
+    (work.base?.revision !== published.info.revision || work.base?.modified !== published.info.modified);
+
+  if (work.dirty && movedOn) {
+    const choice = await ask({
+      title: 'Two versions of this layout',
+      text: 'You have local changes, and the published layout has also changed since you started. Nothing is merged automatically.',
+      details: [
+        `Your local changes — last edited ${when(work.savedAt)}`,
+        `Published site.json — revision ${published.info.revision}, ${when(published.info.modified)}`,
+      ],
+      actions: [
+        { label: 'Use published layout', value: 'published' },
+        { label: 'Keep my local changes', value: 'local', primary: true },
+      ],
+    });
+    if (choice === 'published') return usePublished();
+    useWork();
+    store.state.base = published.info;
+    return showMessage('You are working on local changes that differ from the published layout.', 'warning', { actions: localActions });
+  }
+  if (work.dirty) {
+    useWork();
+    return showMessage(
+      published ? 'You have local changes not in the published layout.' : 'You have local changes that have not been downloaded.',
+      'warning',
+      { actions: localActions }
+    );
+  }
+  if (!published) return useWork();
+  if ((work.site.revision ?? 0) > published.info.revision) {
+    useWork();
+    return showMessage(
+      `This layout (revision ${work.site.revision}) is newer than the published site.json (revision ${published.info.revision}). Replace site.json on the server to publish it.`,
+      'warning',
+      { actions: [{ label: 'Use published layout', run: discard }] }
+    );
+  }
+  usePublished();
+}
+
+// ---- editing actions -----------------------------------------------------
+
+const actions = {
+  change: (fn) => store.change(fn),
+  select: (selection) => store.select(selection),
+  refresh: () => store.refresh(),
+  warn,
+  async deleteDevice(id) {
+    const { site } = store.state;
+    const device = site.devices.find((d) => d.id === id);
+    if (!device) return;
+    const cables = cablesOf(site, id);
+    const ok = cables.length === 0 || await confirmAction(
+      `Delete ${device.name}?`,
+      `${plural(cables.length, 'cable')} attached to it will also be deleted.`,
+      'Delete',
+      cables.map((c) => c.label || 'Unlabelled cable')
+    );
+    if (ok) store.change((draft) => removeDevice(draft, id));
+  },
+  addRack() {
+    let rack;
+    store.change((draft) => { rack = addRack(draft, store.state.config); });
+    store.select({ type: 'rack', id: rack.id });
+  },
+  addUnracked(proto) {
+    let device;
+    store.change((draft) => { device = addDevice(draft, proto); });
+    store.select({ type: 'device', id: device.id });
+  },
+};
+
+/** Move the selected device with the arrow keys (DESIGN.md 5.3). */
+function nudge(key, shift) {
+  const { site, config, selected } = store.state;
+  const device = selected?.type === 'device' && site.devices.find((d) => d.id === selected.id);
+  if (!device || !isRacked(device)) return false;
+  const up = config.uNumbering !== 'top-down' ? 1 : -1;
+  let rackId = device.rack;
+  let u = device.u;
+  if (key === 'ArrowUp') u += up;
+  else if (key === 'ArrowDown') u -= up;
+  else if (shift && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+    const racks = sortedRacks(site);
+    const next = racks[racks.findIndex((r) => r.id === rackId) + (key === 'ArrowRight' ? 1 : -1)];
+    if (!next) return true;
+    rackId = next.id;
+  } else return false;
+  const rack = site.racks.find((r) => r.id === rackId);
+  const size = { u, height: deviceHeight(device), face: deviceFace(device), ignoreId: device.id };
+  if (fits(site, config, rack, size)) store.change((draft) => placeDevice(draft, config, device.id, rackId, u));
+  return true;
+}
+
+// ---- rendering -----------------------------------------------------------
+
+let frame = 0;
+const scheduleRender = () => {
+  frame ||= requestAnimationFrame(() => {
+    frame = 0;
+    render(store.state);
+  });
+};
+
+function render(state) {
+  const { site, config, selected, zoom, source, dirty } = state;
+  const hasLayout = source !== null;
+  const editable = !config.readOnly;
+
+  // Rebuilding the panels drops keyboard focus; put it back where it was.
+  const active = document.activeElement;
+  const focusField = el.inspector.contains(active) ? active.name : null;
+  const focusDevice = active?.closest?.('svg.device')?.dataset.device;
+
+  document.body.classList.toggle('read-only', !editable);
   document.title = site.name ? `${site.name} — ${config.title}` : config.title;
-  el.title.textContent = site.name || config.title;
+  el.title.textContent = config.title;
+  el.siteName.hidden = !hasLayout;
+  el.siteName.readOnly = !editable;
+  if (document.activeElement !== el.siteName) el.siteName.value = site.name || '';
   el.source.textContent = source || '';
+  el.saveState.hidden = !hasLayout;
+  el.saveState.textContent = dirty ? 'Unsaved local changes' : source === 'site.json' ? 'Published layout' : 'No unsaved changes';
+  el.saveState.classList.toggle('dirty', dirty);
+  el.undo.disabled = !state.canUndo;
+  el.redo.disabled = !state.canRedo;
+  el.download.disabled = !hasLayout;
   el.empty.hidden = hasLayout;
   el.racks.hidden = !hasLayout;
   el.zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
 
   renderRacks(el.racks, {
-    site,
-    config,
-    zoom,
+    site, config, zoom, editable,
     selectedId: selected?.type === 'device' ? selected.id : null,
+    selectedRackId: selected?.type === 'rack' ? selected.id : null,
     onSelect: store.select,
   });
-  renderInspector(el.inspector, { site, config, selected, onClose: () => store.select(null) });
-
-  const unracked = site.devices.filter((d) => !isRacked(d));
-  el.unracked.hidden = unracked.length === 0;
-  el.unrackedList.replaceChildren(
-    ...unracked.map((d) =>
-      h(
-        'li',
-        null,
-        h('button', {
-          type: 'button',
-          class: selected?.id === d.id ? 'selected' : '',
-          text: d.name,
-          onclick: () => store.select({ type: 'device', id: d.id }),
-        })
-      )
-    )
-  );
+  if (hasLayout && site.racks.length === 0) {
+    el.racks.append(h('p', { class: 'hint no-racks', text: editable ? 'No racks yet. Choose “Add rack” to create one.' : 'This layout has no racks.' }));
+  }
+  renderInspector(el.inspector, { site, config, selected, editable, actions });
+  renderInventory(el.inventory, {
+    site, config, selected, generics: GENERICS,
+    editable: editable && hasLayout,
+    onSelect: store.select,
+    onAdd: actions.addUnracked,
+  });
 
   el.counts.textContent = hasLayout
     ? [plural(site.racks.length, 'rack'), plural(site.devices.length, 'device'), plural(site.cables.length, 'cable')].join(' · ')
@@ -123,21 +320,77 @@ function render(state) {
       .filter((k) => usedKinds.has(k.id))
       .map((k) => h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: `background:${k.color}` }), k.label))
   );
+
+  if (focusField) el.inspector.querySelector(`[name="${focusField}"]`)?.focus();
+  else if (focusDevice) el.racks.querySelector(`svg.device[data-device="${focusDevice}"]`)?.focus();
 }
+
+// ---- wiring --------------------------------------------------------------
 
 function wireControls() {
   $('open-button').addEventListener('click', () => el.fileInput.click());
   $('empty-open').addEventListener('click', () => el.fileInput.click());
   $('empty-example').addEventListener('click', loadExample);
+  el.emptyNew.addEventListener('click', actions.addRack);
+  el.addRack.addEventListener('click', actions.addRack);
+  el.undo.addEventListener('click', store.undo);
+  el.redo.addEventListener('click', store.redo);
+  el.download.addEventListener('click', download);
   el.fileInput.addEventListener('change', () => {
     openFile(el.fileInput.files[0]);
     el.fileInput.value = '';
   });
+  el.siteName.addEventListener('change', () => {
+    const name = el.siteName.value.trim();
+    store.change((draft) => { draft.name = name; });
+  });
   $('zoom-in').addEventListener('click', () => store.setZoom(store.state.zoom + 0.1));
   $('zoom-out').addEventListener('click', () => store.setZoom(store.state.zoom - 0.1));
   el.racks.addEventListener('click', () => store.select(null));
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') store.select(null);
+    if (document.querySelector('dialog[open]')) return;
+    const typing = e.target.closest?.('input, textarea, select');
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !typing && canEdit() && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      return e.shiftKey ? store.redo() : store.undo();
+    }
+    if (mod && !typing && canEdit() && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      return store.redo();
+    }
+    if (typing || mod) return;
+    if (e.key === 'Escape') return store.select(null);
+    if (!canEdit()) return;
+    if (e.key.startsWith('Arrow') && nudge(e.key, e.shiftKey)) return e.preventDefault();
+    if ((e.key === 'Delete' || e.key === 'Backspace') && store.state.selected?.type === 'device') {
+      e.preventDefault();
+      actions.deleteDevice(store.state.selected.id);
+    }
+  });
+
+  installDrag({
+    getState: () => store.state,
+    canEdit: () => canEdit() && store.state.source !== null,
+    generics: GENERICS,
+    place: (id, rackId, u) => {
+      store.change((draft) => placeDevice(draft, store.state.config, id, rackId, u));
+      store.select({ type: 'device', id });
+    },
+    create: (proto, rackId, u) => {
+      let device;
+      const ok = store.change((draft) => {
+        device = addDevice(draft, proto);
+        return placeDevice(draft, store.state.config, device.id, rackId, u);
+      });
+      if (ok) store.select({ type: 'device', id: device.id });
+    },
+    resize: (id, u, height) => {
+      const { config } = store.state;
+      store.change((draft) => placeDevice(draft, config, id, draft.devices.find((d) => d.id === id).rack, u, height));
+    },
+    unrack: (id) => store.change((draft) => unrackDevice(draft, id)),
   });
 
   // Dropping a JSON file anywhere on the page opens it.
@@ -163,6 +416,8 @@ function wireControls() {
     el.dropHint.hidden = true;
     openFile(e.dataTransfer.files[0]);
   });
+
+  window.addEventListener('pagehide', () => persistTimer && persistNow());
 }
 
 async function start() {
@@ -174,15 +429,23 @@ async function start() {
   const { config, warnings } = mergeConfig(configResult.status === 'ok' ? configResult.data : null);
   if (config.theme === 'light' || config.theme === 'dark') document.documentElement.dataset.theme = config.theme;
 
-  store = createStore(config);
-  store.subscribe(render);
+  store = createStore(config, { persist: persistSoon });
+  store.subscribe(scheduleRender);
   wireControls();
 
   if (configResult.status === 'error') showMessage(`${configResult.error} Built-in defaults are in use.`);
   warnings.forEach((w) => showMessage(w, 'warning'));
 
   if (siteResult.status === 'error') showMessage(siteResult.error);
-  if (siteResult.status !== 'ok' || !adoptSite(siteResult.data, 'site.json')) render(store.state);
+  if (siteResult.status === 'ok') {
+    const json = JSON.stringify(siteResult.data);
+    const parsed = parseSite(siteResult.data);
+    if (parsed.ok) published = { json, info: infoOf(parsed.site) };
+    else showMessage(`site.json could not be loaded. ${parsed.errors.slice(0, 5).join(' ')}`);
+  }
+
+  await chooseStartingLayout();
+  render(store.state);
 }
 
 start();

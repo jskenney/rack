@@ -1,5 +1,6 @@
 import { tests } from './harness.js';
 import './model.test.js';
+import './edit.test.js';
 import './examples.test.js';
 
 const list = document.getElementById('results');

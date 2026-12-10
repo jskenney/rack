@@ -10,31 +10,37 @@
 <body>
   <header class="app-header">
     <h1 id="title">Rack</h1>
+    <input id="site-name" class="site-name" type="text" placeholder="Untitled layout" aria-label="Layout name" autocomplete="off" hidden>
     <span id="source" class="source"></span>
+    <span id="save-state" class="save-state" hidden></span>
     <span class="spacer"></span>
+    <span class="edit-only button-group">
+      <button id="undo" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
+      <button id="redo" type="button" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+      <button id="add-rack" type="button">Add rack</button>
+    </span>
     <div class="zoom" role="group" aria-label="Zoom">
       <button id="zoom-out" type="button" class="icon-button" aria-label="Zoom out">−</button>
       <span id="zoom-level">100%</span>
       <button id="zoom-in" type="button" class="icon-button" aria-label="Zoom in">+</button>
     </div>
     <button id="open-button" type="button">Open JSON</button>
+    <button id="download" type="button" class="primary" disabled>Download JSON</button>
     <input id="file-input" type="file" accept=".json,application/json" hidden>
   </header>
 
   <div id="messages" class="messages"></div>
 
   <main class="workspace">
-    <aside id="unracked" class="side-panel" hidden>
-      <h2>Unracked</h2>
-      <ul id="unracked-list" class="plain-list"></ul>
-    </aside>
+    <aside id="inventory" class="side-panel" aria-label="Inventory" hidden></aside>
 
     <div class="canvas">
       <div id="empty" class="empty" hidden>
         <h2>No layout loaded</h2>
-        <p>Open a layout file, or drop one anywhere on this page.</p>
+        <p>Start a new layout, open a layout file, or drop one anywhere on this page.</p>
         <div class="empty-actions">
-          <button id="empty-open" type="button" class="primary">Open JSON</button>
+          <button id="empty-new" type="button" class="primary edit-only">Create a rack</button>
+          <button id="empty-open" type="button">Open JSON</button>
           <button id="empty-example" type="button">Load the example</button>
         </div>
       </div>
