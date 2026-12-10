@@ -698,11 +698,21 @@ button.primary {
 }
 
 .icon-button {
+  /* Centred as a box, so glyphs and drawn icons sit on the same line whatever the font's metrics. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  vertical-align: middle;
   padding: 0;
   width: 28px;
   height: 28px;
   font-size: 18px;
   line-height: 1;
+}
+
+.icon-button > svg {
+  display: block;
 }
 
 .spacer {
@@ -2631,4 +2641,9 @@ details.inspector-section details.inspector-section {
 
 .device.cut > .device-body {
   stroke-dasharray: 3 3;
+}
+
+/* Buttons of different heights in one group share a centre line. */
+.button-group {
+  align-items: center;
 }
