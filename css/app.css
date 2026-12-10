@@ -1520,7 +1520,7 @@ details.inspector-section details.inspector-section {
 
 .port-grid {
   display: grid;
-  grid-template-columns: 0.9fr 1.2fr 1.4fr 1.5fr 0.8fr;
+  grid-template-columns: 0.8fr 1.1fr 1.4fr 1.4fr 0.7fr 0.8fr;
   gap: 3px 4px;
 }
 
@@ -2503,4 +2503,50 @@ details.inspector-section details.inspector-section {
 
 .search[hidden] {
   display: none;
+}
+
+/* ---- networking lists in the Cables view ---- */
+
+.net-tabs {
+  margin: 0 0 12px;
+}
+
+.net-group h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  margin: 18px 0 6px;
+  font-size: 14px;
+}
+
+.net-group h3 button {
+  margin-left: 6px;
+}
+
+.path-bar {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.path-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-steps {
+  margin: 8px 0;
+  padding-left: 26px;
+  line-height: 1.9;
+}
+
+.schedule button.link,
+.path-steps button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }

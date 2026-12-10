@@ -4,7 +4,7 @@
 // changed is written, in words, as one entry of `site.history`. An edit that
 // was undone leaves nothing behind.
 
-const LISTS = ['rooms', 'racks', 'templates', 'devices', 'cables'];
+const LISTS = ['rooms', 'racks', 'templates', 'devices', 'cables', 'networks'];
 const MAX_LINES = 100; // per entry; the rest is counted, not listed
 
 export const emptyPending = () => ({ rooms: {}, racks: {}, templates: {}, devices: {}, cables: {} });
@@ -117,6 +117,12 @@ export function describeChanges(site, pending) {
     if (!was && is) add(`Template ${quote(is.name)} added`);
     else if (was && !is) add(`Template ${quote(was.name)} removed`);
     else if (was && is && !same(was, is)) add(`Template ${quote(is.name)} changed`);
+  });
+  each('networks', (was, is) => {
+    const label = (n) => quote(n.name || n.cidr);
+    if (!was && is) add(`Network ${label(is)} added`);
+    else if (was && !is) add(`Network ${label(was)} removed`);
+    else if (was && is && !same(was, is)) add(`Network ${label(is)} changed`);
   });
   return lines;
 }

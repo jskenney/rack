@@ -23,6 +23,8 @@ export function createStore(config, { persist = () => {} } = {}) {
     dirty: false, // changes not yet downloaded
     pending: emptyPending(), // first values of everything edited since the last save, for the change history
     selected: null, // { type: 'device' | 'rack' | 'template', id }
+    netTab: 'cables', // which list the Cables view shows: 'cables' | 'addresses' | 'vlans' | 'path'
+    path: { from: '', to: '' }, // the two devices the Path tab joins
     multi: [], // ids of devices selected together, for bulk edits (two or more)
     query: '', // search text
     view: 'racks', // 'floor' | 'racks' | 'cables' | 'explorer'

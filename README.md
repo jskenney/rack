@@ -99,6 +99,20 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   multi-selection, prints device labels. Three sizes; text only.
 - **Warranty:** a device whose warranty has ended, or ends within
   `warrantyWarnDays` (60; 0 turns it off), is listed under Issues.
+- **Networking lists** — the Cables view has four tabs:
+  - **Cables:** the cable schedule.
+  - **Addresses:** every IP recorded on a port, grouped by network. "Add
+    network" names a range (for example `10.0.20.0/24`, with an optional
+    VLAN) and shows how many addresses are used and the next free one.
+    Addresses written with a prefix (`10.0.0.3/24`) group themselves.
+  - **VLANs:** each VLAN in use and the ports on it. A port's VLAN can be one
+    number or a list such as `10,20-25` for a trunk.
+  - **Path:** pick two devices to see the cables that join them, straight
+    through any patch panels.
+- **Bonds (link aggregation):** give the ports that are aggregated together
+  the same name in the **Bond** column of a device's per-port details.
+- Two ports cabled together on different VLANs, and a bond that mixes port
+  speeds, are listed under Issues.
 - **History** (bottom right) lists what changed, save by save: devices added,
   removed, moved and edited, cables, racks. Each save adds one entry to the
   layout JSON; edits you undo leave no trace. A device's details show the

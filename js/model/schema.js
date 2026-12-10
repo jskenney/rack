@@ -3,6 +3,7 @@
 // The loaded object is kept as-is apart from filling in missing collections,
 // so any property this version does not know about survives a round trip.
 
+import { networkIssues } from './network.js';
 import { warrantyState } from './search.js';
 import { cableAt, endLabel, mismatch, portOf } from './cables.js';
 import { powerIssues } from './power.js';
@@ -194,5 +195,7 @@ export function findIssues(site, config) {
   });
 
   issues.push(...powerIssues(site));
+  issues.push(...networkIssues(site));
+  if (site.networks !== undefined && !Array.isArray(site.networks)) issues.push({ message: '"networks" is not a list and is ignored.' });
   return issues;
 }

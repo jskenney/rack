@@ -7,6 +7,7 @@ import './chassis.test.js';
 import './api.test.js';
 import './detail.test.js';
 import './distance.test.js';
+import './network.test.js';
 import './power.test.js';
 import './examples.test.js';
 import './history.test.js';

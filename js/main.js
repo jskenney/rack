@@ -20,6 +20,7 @@ import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
 import { emptySite, findIssues, parseSite } from './model/schema.js';
 import { parseQuery, searchDevices } from './model/search.js';
 import { cableLabels, deviceLabels, showLabels } from './ui/labels.js';
+import { addressCsv, renderNetworkView } from './ui/network.js';
 import { traceCable } from './model/trace.js';
 import { createStore } from './store.js';
 import { drawCables as drawCableLayer } from './ui/cables.js';
@@ -991,12 +992,22 @@ function render(state) {
     });
   }
   if (hasLayout && state.view === 'cables') {
-    renderSchedule(el.schedule, {
+    renderNetworkView(el.schedule, {
+      site: shown, config, power, query, editable, tab: state.netTab, path: state.path,
+      actions: {
+        change: store.change, warn, select: store.select,
+        setTab: (netTab) => store.set({ netTab }),
+        setPath: (path) => store.set({ path: { from: path.from || '', to: path.to || '' } }),
+        showDevice: (id) => { store.set({ view: 'racks', scope: null }); store.select({ type: 'device', id }); },
+        exportAddresses: () => downloadCsv(addressCsv(shown), 'addresses.csv'),
+      },
+      schedule: {
       site: shown, config, selected, query,
       onSelect: store.select,
       onExport: () => downloadCsv(scheduleCsv(shown, config), power ? 'power-cables.csv' : 'cables.csv'),
       onLabels: (ids) => showLabels({ title: 'Cable labels', size: 'small', labels: cableLabels(shown, ids.map((id) => shown.cables.find((c) => c.id === id)).filter(Boolean)) }),
       rerender: store.refresh,
+      },
     });
   }
   renderInspector(el.inspector, { site, config, selected, multi: state.multi, editable, actions });

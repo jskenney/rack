@@ -892,6 +892,26 @@ one pattern, IPMI at `https://{ipmi}/`.
 - **Warranty notices** — issues for warranties ended or ending within
   `warrantyWarnDays`; retired devices are skipped.
 
+### 5.18 Networking beyond cables
+
+All of this is derived from what ports record (`ip`, `vlan`, and `lag`, the
+bond's name) plus an optional `networks: [{id, name, cidr, vlan, notes}]`.
+
+- **Addresses** — IPv4 addresses on ports are grouped under the named network
+  whose range contains them, else under the subnet their own prefix implies,
+  else "No network recorded". A named network of up to 4096 addresses reports
+  how many are used and the next free one, leaving out the network and
+  broadcast addresses. Other address forms (IPv6) are listed, not grouped.
+- **VLANs** — a port's `vlan` is read as a set of numbers ("10", "10,20-25").
+  The VLAN tab lists each number with its ports and the name of any network
+  on that VLAN. A cable whose two ports both record VLANs with none in common
+  is an issue.
+- **Bonds** — ports of one device sharing a `lag` name form a bond. A bond of
+  mixed speeds is an issue; a bond of one port is a notice.
+- **Path** — a breadth-first search over network cables gives the shortest
+  route between two devices. A patch panel is not a junction: a route enters
+  at one side of a port and leaves by the other side of the same port.
+
 ## 6. Scale
 
 The target is hundreds of racks and thousands of devices in one file, while

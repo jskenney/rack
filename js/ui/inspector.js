@@ -2,6 +2,7 @@
 // site is read-only. Sections with nothing in them are left out
 // (DESIGN.md 5.5).
 
+import { lagsOf } from '../model/network.js';
 import { estimateLength } from '../model/distance.js';
 import { historyFor } from '../model/history.js';
 import { deviceLinks, fillPattern, linkValues, safeUrl } from '../model/links.js';
@@ -439,11 +440,13 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
     groups.map((group, i) => [groupRow(group, i), layoutRow(group, i)]),
     groups.length ? faceplate(obj, isTemplate ? null : site) : null,
     h('div', { class: 'item-row' }, shorthand, h('button', { type: 'button', class: 'small', text: 'Add ports', onclick: addShorthand })),
+    isTemplate || !site ? null : lagsOf(site, obj).map((lag) => h('p', { class: 'hint', text: `Bond ${lag.name}: port${lag.ports.length === 1 ? '' : 's'} ${lag.ports.map((p) => p.name).join(', ')}${lag.peers.length ? ` → ${lag.peers.join(', ')}` : ''}` })),
     ports.length
       ? collapsible(
           'port-details', 'Per-port details', hasPortDetails,
+          h('p', { class: 'hint', text: 'VLAN: one number, or a list such as 10,20-25 for a trunk. Bond: give ports that are aggregated together (LACP) the same name, for example bond0.' }),
           h('div', { class: 'port-grid' },
-            ['Port', 'Role', 'IP', 'MAC', 'VLAN'].map((label) => h('span', { class: 'port-grid-head', text: label })),
+            ['Port', 'Role', 'IP', 'MAC', 'VLAN', 'Bond'].map((label) => h('span', { class: 'port-grid-head', text: label })),
             ports.map((port) => {
               const own = obj.ports?.[port.id] || {};
               const cell = (key, placeholder) =>
@@ -451,7 +454,7 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
               const groupRole = groups.find((g) => g.id === port.group)?.role || 'data';
               const role = port.role === 'power' ? h('span', { class: 'hint', text: 'Power' }) : select(`port.${port.id}.role`, port.role, SINGLE_PORT_ROLES.map((r) => [r, roleName(r)]),
                 (v) => setPort(port.id, 'role')(v === groupRole ? null : v), { 'aria-label': `${port.name} role` });
-              return [cell('name', port.name), role, cell('ip', ''), cell('mac', ''), cell('vlan', '')];
+              return [cell('name', port.name), role, cell('ip', ''), cell('mac', ''), cell('vlan', ''), port.role === 'power' ? h('span') : cell('lag', '')];
             }))
         )
       : null
