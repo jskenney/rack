@@ -17,6 +17,13 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   hardware, firmware, software and ports. Ports can be typed as shorthand,
   for example `1x1G RJ45 (IPMI), 2x10G RJ45`.
 - **Save as template** on a device adds its model to the left panel for reuse.
+- To cable two devices, select one, open **Connections**, choose a port (or
+  none) and **Connect to…**, then click the device at the other end. Selecting
+  or hovering a device shows its cables; **Show all cables** shows every one.
+- Patch-panel ports take one cable on the front and one on the rear; selecting
+  any cable in a run highlights the whole run end to end.
+- The **Cables** view lists every cable, sortable and searchable, with a CSV
+  export.
 - Press `/` to search by name, serial, IP, model, tag, status or anything else
   recorded; devices that do not match are dimmed.
 - Changes are kept in your browser automatically. **Download JSON** saves the
@@ -48,6 +55,7 @@ Then open `http://localhost:8000/`. Tests run in the browser at
 
 ## Status
 
-Stages 1 to 3 of the build order: loading, rack view, editing racks and
-devices, drag and drop, undo, autosave and download, plus asset and hardware
-detail, port groups, templates and search. Cabling follows.
+Stages 1 to 4 of the build order: loading, rack view, editing racks and
+devices, drag and drop, undo, autosave and download, asset and hardware
+detail, port groups, templates, search, cabling, patch-panel tracing and the
+cable schedule. Rooms and rows, the floor view, printing and exports follow.

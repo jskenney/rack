@@ -115,6 +115,128 @@ button.danger:hover {
   gap: 6px;
 }
 
+.segmented {
+  gap: 0;
+}
+
+.segmented button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+
+.segmented button:first-child {
+  border-radius: 6px 0 0 6px;
+  margin-left: 0;
+}
+
+.segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+button.link {
+  border-color: transparent;
+  color: var(--accent);
+  text-align: left;
+  padding-left: 0;
+}
+
+.end-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.warn-mark {
+  color: var(--warning-border);
+}
+
+tr.clickable {
+  cursor: pointer;
+}
+
+tr.clickable:hover td,
+tr.clickable:focus-visible td {
+  background: var(--surface-2);
+}
+
+.schedule-view {
+  padding: 16px 24px 28px;
+}
+
+.schedule-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.schedule-bar h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.schedule-bar .hint {
+  margin: 0;
+}
+
+.schedule {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.schedule th,
+.schedule td {
+  text-align: left;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.schedule th {
+  padding: 2px 4px;
+  background: var(--surface-2);
+}
+
+.schedule th button {
+  border-color: transparent;
+  background: transparent;
+  font-weight: 600;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+.schedule tbody tr {
+  cursor: pointer;
+}
+
+.schedule tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+.schedule tbody tr.selected td {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -150,6 +272,15 @@ button.primary {
   border-bottom: 1px solid var(--border);
 }
 
+.app-header {
+  flex-wrap: wrap;
+}
+
+.app-header button,
+.source {
+  white-space: nowrap;
+}
+
 .app-header h1 {
   margin: 0;
   font-size: 17px;
@@ -169,7 +300,7 @@ button.primary {
   border: 1px solid transparent;
   border-radius: 6px;
   padding: 4px 8px;
-  width: 22ch;
+  width: 18ch;
   min-width: 0;
 }
 
@@ -205,7 +336,7 @@ button.primary {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 5px 10px;
-  width: 230px;
+  width: 190px;
 }
 
 .search-results {
@@ -327,6 +458,11 @@ button.primary {
   padding: 8px 16px;
   border-bottom: 1px solid var(--error-border);
   background: var(--error-bg);
+}
+
+.message.info {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 
 .message.warning {
@@ -492,6 +628,7 @@ button.small.selected {
 /* Racks */
 
 .racks {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 28px;
@@ -561,6 +698,64 @@ button.small.selected {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.cabling .device,
+.cabling .chip[data-drag-device] {
+  cursor: crosshair;
+}
+
+.cable-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.cable path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.cable-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.cable-halo {
+  stroke: var(--bg);
+  stroke-width: 5;
+  opacity: 0.85;
+}
+
+.cable-line {
+  stroke-width: 2.25;
+}
+
+.cable.strong .cable-line {
+  stroke-width: 4;
+}
+
+.cable.strong .cable-halo {
+  stroke-width: 7.5;
+}
+
+.cable-end {
+  stroke: var(--bg);
+  stroke-width: 1;
+}
+
+.cable-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 3.5;
+  paint-order: stroke;
 }
 
 .device.dim {

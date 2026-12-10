@@ -7,10 +7,14 @@
 export function expandPorts(device) {
   const out = [];
   const overrides = device.ports || {};
+  // Groups without a prefix are numbered straight through (1-8, then 9-10), so
+  // default port names are unique on the device. A prefix starts again at 1.
+  let next = 1;
   for (const group of device.portGroups || []) {
     const count = Number.isInteger(group.count) && group.count > 0 ? group.count : 0;
-    const start = Number.isInteger(group.start) ? group.start : 1;
     const prefix = typeof group.prefix === 'string' ? group.prefix : '';
+    const start = Number.isInteger(group.start) ? group.start : prefix ? 1 : next;
+    if (!prefix) next = start + count;
     for (let i = 1; i <= count; i++) {
       const id = `${group.id}:${i}`;
       const extra = overrides[id] || {};

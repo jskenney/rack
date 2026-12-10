@@ -2,23 +2,30 @@
 // working copy saved in this browser, then mount the UI.
 
 import { mergeConfig } from './config.js';
-import { downloadJson } from './io/export.js';
+import { downloadCsv, downloadJson } from './io/export.js';
 import { fetchOptionalJson, readJsonFile } from './io/load.js';
 import { clearWorking, loadWorking, saveWorking } from './io/working.js';
 import {
   addDevice, addRack, cablesOf, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
+import {
+  addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, portOf, removeCable,
+  socketChoices,
+} from './model/cables.js';
 import { GENERICS } from './model/generics.js';
 import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
 import { emptySite, findIssues, parseSite } from './model/schema.js';
 import { searchDevices } from './model/search.js';
+import { traceCable } from './model/trace.js';
 import { createStore } from './store.js';
-import { ask, confirmAction } from './ui/dialog.js';
+import { drawCables } from './ui/cables.js';
+import { ask, confirmAction, formDialog } from './ui/dialog.js';
 import { h } from './ui/dom.js';
 import { installDrag } from './ui/drag.js';
 import { renderInspector } from './ui/inspector.js';
 import { renderInventory } from './ui/inventory.js';
 import { renderRacks, sortedRacks } from './ui/racks.js';
+import { renderSchedule, scheduleCsv } from './ui/schedule.js';
 
 const EXAMPLE_URL = 'examples/site.example.json';
 
@@ -28,7 +35,8 @@ const el = Object.fromEntries(
     'title', 'site-name', 'source', 'save-state', 'racks', 'empty', 'inspector', 'inventory',
     'messages', 'counts', 'issues', 'issues-count', 'issues-list', 'legend', 'zoom-level',
     'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new', 'search',
-    'search-results', 'search-box',
+    'search-results', 'search-box', 'schedule', 'view-racks', 'view-cables', 'all-cables',
+    'all-cables-box', 'views',
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)])
 );
 
@@ -37,6 +45,8 @@ let published = null; // { json, info: {revision, modified} } when site.json exi
 let storageWarned = false;
 let scrollToSelection = false; // bring the selected device into view after the next render
 let lastMatches = [];
+let hoverId = null; // device under the pointer, whose cables are shown
+let cablingBanner = null;
 
 /** Built-in generic devices followed by the layout's own templates. */
 const palette = () => [
@@ -213,11 +223,113 @@ async function chooseStartingLayout() {
   usePublished();
 }
 
+// ---- cabling -------------------------------------------------------------
+
+function endCabling() {
+  cablingBanner?.remove();
+  cablingBanner = null;
+  if (store.state.cabling) store.set({ cabling: null });
+}
+
+/** Begin a cable at `from`; the next device clicked becomes the other end (DESIGN.md 5.6). */
+function startCabling(from) {
+  endCabling();
+  cablingBanner = showMessage(
+    `Connecting ${endLabel(store.state.site, from)} — click the device at the other end.`,
+    'info',
+    { actions: [{ label: 'Cancel', run: endCabling }] }
+  );
+  cablingBanner.querySelector('.icon-button').remove();
+  store.set({ cabling: from, view: 'racks' });
+}
+
+async function finishCabling(targetId) {
+  const { site, config, cabling: from } = store.state;
+  const target = site.devices.find((d) => d.id === targetId);
+  if (!target) return;
+  const fromPort = portOf(site, from);
+  const fits = (c) => !fromPort || connectorsCompatible(config, fromPort.connector, c.connector);
+  const choices = socketChoices(site, target).filter(
+    (c) => !c.taken && !(target.id === from.device && endKey(c.end) === endKey(from))
+  );
+  const none = choices.length
+    ? 'No specific port'
+    : target.portGroups?.length ? 'No free ports — connect to the device' : 'No ports defined — connect to the device';
+  const blank = { value: '', label: '—' };
+  const values = await formDialog({
+    title: `Connect ${endLabel(site, from)} to ${target.name}`,
+    submitLabel: 'Connect',
+    fields: [
+      {
+        name: 'port', label: `Port on ${target.name}`,
+        value: endKey((choices.find(fits) || choices[0])?.end ?? {}),
+        options: [{ value: '', label: none }, ...choices.map((c) => ({ value: endKey(c.end), label: `${c.label}${fits(c) ? '' : '  ⚠ different connector'}` }))],
+      },
+      { name: 'label', label: 'Label', placeholder: 'Optional' },
+      { name: 'type', label: 'Type', options: [blank, ...config.cableTypes.map((x) => ({ value: x, label: x }))] },
+      { name: 'color', label: 'Colour', options: [blank, ...config.cableColors.map((x) => ({ value: x, label: x[0].toUpperCase() + x.slice(1) }))] },
+      { name: 'length', label: 'Length', placeholder: 'e.g. 2m' },
+    ],
+  });
+  if (!values || !store.state.cabling) return;
+  const { port, ...props } = values;
+  let result;
+  store.change((draft) => {
+    result = addCable(draft, from, endFromKey(target.id, port), props);
+    return !result.error;
+  });
+  if (result.error) return warn(result.error);
+  endCabling();
+  store.select({ type: 'cable', id: result.cable.id });
+  const warning = mismatch(store.state.site, config, result.cable);
+  if (warning) warn(`Connector mismatch: ${warning}. The cable was added anyway.`);
+}
+
+/** A click on a device or cable: normally selects it, but completes a cable while cabling. */
+function selectOrConnect(selection) {
+  if (store.state.cabling && selection?.type === 'device') return finishCabling(selection.id);
+  store.select(selection);
+}
+
+/** Which cables the rack view shows, and which of them are emphasised. */
+function cablesInView(state) {
+  const { site, selected, showAllCables } = state;
+  const ids = new Set();
+  const strong = new Set();
+  const focus = new Set(); // devices to keep undimmed
+  const picked = selected?.type === 'cable' && site.cables.find((c) => c.id === selected.id);
+  if (picked) {
+    for (const segment of traceCable(site, picked)) {
+      ids.add(segment.cable.id);
+      strong.add(segment.cable.id);
+      focus.add(segment.from.device).add(segment.to.device);
+    }
+  }
+  const deviceId = selected?.type === 'device' ? selected.id : null;
+  for (const cable of site.cables) {
+    const onSelected = cable.a.device === deviceId || cable.b.device === deviceId;
+    if (onSelected) {
+      focus.add(cable.a.device).add(cable.b.device);
+      if (showAllCables) strong.add(cable.id);
+    }
+    if (showAllCables || onSelected || cable.a.device === hoverId || cable.b.device === hoverId) ids.add(cable.id);
+  }
+  return { cables: site.cables.filter((c) => ids.has(c.id)), strong, focus };
+}
+
+function redrawCables() {
+  const state = store.state;
+  if (state.view !== 'racks' || state.source === null) return;
+  const { cables, strong } = cablesInView(state);
+  drawCables(el.racks, { cables, strong, showLabels: state.zoom >= 1, onSelect: selectOrConnect });
+}
+
 // ---- editing actions -----------------------------------------------------
 
 const actions = {
   change: (fn) => store.change(fn),
   select: (selection) => store.select(selection),
+  startCabling,
   refresh: () => store.refresh(),
   warn,
   async deleteDevice(id) {
@@ -281,6 +393,8 @@ function render(state) {
   const { site, config, selected, zoom, source, dirty, query } = state;
   const hasLayout = source !== null;
   const editable = !config.readOnly;
+  const inRacks = state.view === 'racks';
+  const view = cablesInView(state);
 
   // Rebuilding the panels drops keyboard focus; put it back where it was.
   const active = document.activeElement;
@@ -301,7 +415,15 @@ function render(state) {
   el.redo.disabled = !state.canRedo;
   el.download.disabled = !hasLayout;
   el.empty.hidden = hasLayout;
-  el.racks.hidden = !hasLayout;
+  el.racks.hidden = !hasLayout || !inRacks;
+  el.schedule.hidden = !hasLayout || inRacks;
+  el.views.hidden = !hasLayout;
+  el.viewRacks.setAttribute('aria-pressed', String(inRacks));
+  el.viewCables.setAttribute('aria-pressed', String(!inRacks));
+  el.viewCables.textContent = `Cables (${site.cables.length})`;
+  el.allCablesBox.hidden = !hasLayout || !inRacks || site.cables.length === 0;
+  el.allCables.checked = state.showAllCables;
+  document.body.classList.toggle('cabling', Boolean(state.cabling));
   el.zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
 
   el.searchBox.hidden = !hasLayout;
@@ -317,23 +439,36 @@ function render(state) {
     }),
     ...(lastMatches.length > 50 ? [h('li', { class: 'no-results', text: `…and ${lastMatches.length - 50} more. Keep typing to narrow it down.` })] : [])
   );
-  el.searchResults.hidden = !searching;
+  el.searchResults.hidden = !searching || !inRacks; // in the cables view the search filters the table
 
   renderRacks(el.racks, {
     site, config, zoom, editable,
-    matchIds: searching ? new Set(lastMatches.map((d) => d.id)) : null,
+    // A search dims what does not match; otherwise a selection with cables
+    // dims everything it is not connected to.
+    matchIds: searching
+      ? new Set(lastMatches.map((d) => d.id))
+      : view.focus.size > 1 && !state.showAllCables ? view.focus : null,
     selectedId: selected?.type === 'device' ? selected.id : null,
     selectedRackId: selected?.type === 'rack' ? selected.id : null,
-    onSelect: store.select,
+    onSelect: selectOrConnect,
   });
   if (hasLayout && site.racks.length === 0) {
     el.racks.append(h('p', { class: 'hint no-racks', text: editable ? 'No racks yet. Choose “Add rack” to create one.' : 'This layout has no racks.' }));
+  }
+  if (hasLayout && inRacks) redrawCables();
+  if (hasLayout && !inRacks) {
+    renderSchedule(el.schedule, {
+      site, config, selected, query,
+      onSelect: store.select,
+      onExport: () => downloadCsv(scheduleCsv(site, config), 'cables.csv'),
+      rerender: store.refresh,
+    });
   }
   renderInspector(el.inspector, { site, config, selected, editable, actions });
   renderInventory(el.inventory, {
     site, config, selected, palette: palette(),
     editable: editable && hasLayout,
-    onSelect: store.select,
+    onSelect: selectOrConnect,
     onAdd: actions.addUnracked,
   });
 
@@ -386,6 +521,20 @@ function wireControls() {
   $('zoom-in').addEventListener('click', () => store.setZoom(store.state.zoom + 0.1));
   $('zoom-out').addEventListener('click', () => store.setZoom(store.state.zoom - 0.1));
   el.racks.addEventListener('click', () => store.select(null));
+  el.viewRacks.addEventListener('click', () => store.set({ view: 'racks' }));
+  el.viewCables.addEventListener('click', () => {
+    endCabling();
+    store.set({ view: 'cables' });
+  });
+  el.allCables.addEventListener('change', () => store.set({ showAllCables: el.allCables.checked }));
+  // Hovering a device shows its cables without selecting it.
+  const hover = (id) => {
+    if (id === hoverId || document.body.classList.contains('is-dragging')) return;
+    hoverId = id;
+    redrawCables();
+  };
+  el.racks.addEventListener('pointerover', (e) => hover(e.target.closest?.('svg.device')?.dataset.device ?? null));
+  el.racks.addEventListener('pointerleave', () => hover(null));
   el.search.addEventListener('input', () => store.setQuery(el.search.value));
   el.search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && lastMatches.length) pickResult(lastMatches[0].id);
@@ -413,8 +562,13 @@ function wireControls() {
       e.preventDefault();
       return el.search.focus();
     }
-    if (e.key === 'Escape') return store.select(null);
+    if (e.key === 'Escape') return store.state.cabling ? endCabling() : store.select(null);
     if (!canEdit()) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && store.state.selected?.type === 'cable') {
+      e.preventDefault();
+      const { id } = store.state.selected;
+      return store.change((draft) => removeCable(draft, id));
+    }
     if (e.key.startsWith('Arrow') && nudge(e.key, e.shiftKey)) return e.preventDefault();
     if ((e.key === 'Delete' || e.key === 'Backspace') && store.state.selected?.type === 'device') {
       e.preventDefault();
@@ -424,7 +578,7 @@ function wireControls() {
 
   installDrag({
     getState: () => store.state,
-    canEdit: () => canEdit() && store.state.source !== null,
+    canEdit: () => canEdit() && store.state.source !== null && !store.state.cabling,
     getPalette: palette,
     place: (id, rackId, u) => {
       store.change((draft) => placeDevice(draft, store.state.config, id, rackId, u));

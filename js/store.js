@@ -22,6 +22,9 @@ export function createStore(config, { persist = () => {} } = {}) {
     dirty: false, // changes not yet downloaded
     selected: null, // { type: 'device' | 'rack' | 'template', id }
     query: '', // search text
+    view: 'racks', // 'racks' | 'cables'
+    showAllCables: false,
+    cabling: null, // the end a new cable starts from, while its other end is being chosen
     zoom: 1,
     canUndo: false,
     canRedo: false,
@@ -36,7 +39,9 @@ export function createStore(config, { persist = () => {} } = {}) {
   const dropStaleSelection = () => {
     const sel = state.selected;
     if (!sel) return;
-    const list = { rack: state.site.racks, template: state.site.templates }[sel.type] || state.site.devices;
+    const list =
+      { rack: state.site.racks, template: state.site.templates, cable: state.site.cables }[sel.type] ||
+      state.site.devices;
     if (!list.some((item) => item.id === sel.id)) state.selected = null;
   };
 
@@ -63,6 +68,7 @@ export function createStore(config, { persist = () => {} } = {}) {
       state.base = base;
       state.dirty = dirty;
       state.selected = null;
+      state.cabling = null;
       undoStack.length = 0;
       redoStack.length = 0;
       notify();
@@ -99,6 +105,11 @@ export function createStore(config, { persist = () => {} } = {}) {
     },
     select(selection) {
       state.selected = selection;
+      notify();
+    },
+    /** Change view-only state (anything that is not part of the layout). */
+    set(patch) {
+      Object.assign(state, patch);
       notify();
     },
     setQuery(query) {

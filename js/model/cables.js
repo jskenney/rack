@@ -1,0 +1,133 @@
+// Cables (DESIGN.md 4.6, 4.7). An end is {device, port?, side?}; `port` is
+// optional so a cable can be recorded before any ports are defined, and
+// `side` ("front" or "rear") applies only to pass-through patch-panel ports.
+
+import { newId } from './ids.js';
+import { expandPorts } from './ports.js';
+
+const find = (list, id) => list.find((item) => item.id === id);
+
+/** Patch-panel ports pass through: one cable on the front, one on the rear. */
+export const isPassThrough = (device) => device?.kind === 'patch-panel';
+
+const sideOf = (end) => (end.side === 'rear' ? 'rear' : 'front');
+
+/** Whether two ends occupy the same physical socket. Ends without a port never do. */
+export function sameSocket(site, x, y) {
+  if (!x.port || !y.port || x.device !== y.device || x.port !== y.port) return false;
+  return !isPassThrough(find(site.devices, x.device)) || sideOf(x) === sideOf(y);
+}
+
+/** The cable plugged into this socket, if any. */
+export function cableAt(site, end, ignoreId) {
+  if (!end.port) return null;
+  return (
+    site.cables.find(
+      (c) => c.id !== ignoreId && (sameSocket(site, c.a, end) || sameSocket(site, c.b, end))
+    ) || null
+  );
+}
+
+export function portOf(site, end) {
+  const device = find(site.devices, end.device);
+  return (device && end.port && expandPorts(device).find((p) => p.id === end.port)) || null;
+}
+
+/** "web-01 · port 3" or "PP1 · port 12 (rear)". */
+export function endLabel(site, end) {
+  const device = find(site.devices, end.device);
+  if (!device) return '(missing device)';
+  const port = portOf(site, end);
+  if (!port) return device.name;
+  return `${device.name} · ${port.name}${isPassThrough(device) ? ` (${sideOf(end)})` : ''}`;
+}
+
+/** True when either connector is unknown or the two may be cabled together. */
+export function connectorsCompatible(config, a, b) {
+  if (!a || !b || a === b) return true;
+  const group = config.connectorCompatibility.find((g) => g.includes(a));
+  return Boolean(group && group.includes(b));
+}
+
+/** A warning if the two ends have connectors that do not normally mate, else null. */
+export function mismatch(site, config, cable) {
+  const a = portOf(site, cable.a);
+  const b = portOf(site, cable.b);
+  if (!a || !b || connectorsCompatible(config, a.connector, b.connector)) return null;
+  return `${a.connector} is cabled to ${b.connector}`;
+}
+
+function cleanEnd(site, end) {
+  const out = { device: end.device };
+  if (end.port) out.port = end.port;
+  if (end.port && isPassThrough(find(site.devices, end.device)) && end.side === 'rear') out.side = 'rear';
+  return out;
+}
+
+/** Why this pair of ends cannot be cabled, or null if it can. */
+export function cableProblem(site, a, b, ignoreId) {
+  if (!find(site.devices, a.device) || !find(site.devices, b.device)) return 'Both ends need a device.';
+  if (a.device === b.device && (!a.port || !b.port || sameSocket(site, a, b))) {
+    return 'A cable needs two different ends.';
+  }
+  for (const end of [a, b]) {
+    if (cableAt(site, end, ignoreId)) return `${endLabel(site, end)} already has a cable.`;
+  }
+  return null;
+}
+
+/** @returns {{cable: object} | {error: string}} */
+export function addCable(site, a, b, props = {}) {
+  const ends = [cleanEnd(site, a), cleanEnd(site, b)];
+  const error = cableProblem(site, ends[0], ends[1]);
+  if (error) return { error };
+  const cable = { id: newId('c'), a: ends[0], b: ends[1] };
+  for (const [key, value] of Object.entries(props)) if (value != null && value !== '') cable[key] = value;
+  site.cables.push(cable);
+  return { cable };
+}
+
+/** Move one end of a cable. @returns {string|null} an error, or null on success */
+export function setCableEnd(site, cableId, which, end) {
+  const cable = find(site.cables, cableId);
+  if (!cable) return 'That cable no longer exists.';
+  const next = cleanEnd(site, end);
+  const other = which === 'a' ? cable.b : cable.a;
+  const error = cableProblem(site, next, other, cable.id);
+  if (error) return error;
+  cable[which] = next;
+  return null;
+}
+
+export function removeCable(site, cableId) {
+  site.cables = site.cables.filter((c) => c.id !== cableId);
+}
+
+/**
+ * Sockets on a device that a cable could be plugged into, for pickers.
+ * `keep` is a cable whose own sockets count as free (when editing it).
+ * @returns {{end: object, label: string, taken: boolean, connector?: string}[]}
+ */
+export function socketChoices(site, device, keepId) {
+  const sides = isPassThrough(device) ? ['front', 'rear'] : [null];
+  return expandPorts(device).flatMap((port) =>
+    sides.map((side) => {
+      const end = cleanEnd(site, { device: device.id, port: port.id, side });
+      const detail = [port.speed, port.connector, port.role !== 'data' && port.role.toUpperCase()].filter(Boolean).join(' ');
+      return {
+        end,
+        connector: port.connector,
+        taken: Boolean(cableAt(site, end, keepId)),
+        label: `${port.name}${side ? ` ${side}` : ''}${detail ? ` — ${detail}` : ''}`,
+      };
+    })
+  );
+}
+
+/** Encode an end as a <select> value and back. */
+export const endKey = (end) => (end.port ? `${end.port}|${end.side === 'rear' ? 'rear' : ''}` : '');
+export const endFromKey = (deviceId, key) => {
+  if (!key) return { device: deviceId };
+  const [port, side] = key.split('|');
+  return side ? { device: deviceId, port, side } : { device: deviceId, port };
+};

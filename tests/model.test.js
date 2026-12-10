@@ -39,6 +39,8 @@ test('ports: groups expand with names, roles and overrides', () => {
   });
   equal(ports.map((p) => p.id), ['g1:1', 'g2:1', 'g2:2']);
   equal(ports.map((p) => p.name), ['1', 'sfp5', 'uplink']);
+  const plain = { portGroups: [{ id: 'a', count: 2 }, { id: 'b', count: 2 }, { id: 'c', count: 1, prefix: 'mgmt' }, { id: 'd', count: 1 }] };
+  equal(expandPorts(plain).map((p) => p.name), ['1', '2', '3', '4', 'mgmt1', '5'], 'numbered straight through');
   equal(ports[0].role, 'ipmi');
   equal(ports[1].role, 'data');
   equal(ports[2].vlan, '110');
@@ -117,7 +119,7 @@ test('issues: overlap, out of range and dangling references are reported, not fa
   assert(messages.some((m) => m.includes('overlap')));
   assert(messages.some((m) => m.includes('outside rack')));
   assert(messages.some((m) => m.includes('rack that does not exist')));
-  assert(messages.some((m) => m.includes('Cable')));
+  assert(messages.some((m) => m.includes('cable')));
 });
 
 test('summary: built from whatever is present', () => {

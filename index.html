@@ -13,6 +13,11 @@
     <input id="site-name" class="site-name" type="text" placeholder="Untitled layout" aria-label="Layout name" autocomplete="off" hidden>
     <span id="source" class="source"></span>
     <span id="save-state" class="save-state" hidden></span>
+    <span id="views" class="button-group segmented" role="group" aria-label="View" hidden>
+      <button id="view-racks" type="button" aria-pressed="true">Racks</button>
+      <button id="view-cables" type="button" aria-pressed="false">Cables</button>
+    </span>
+    <label id="all-cables-box" class="check" hidden><input id="all-cables" type="checkbox"> Show all cables</label>
     <span class="spacer"></span>
     <div id="search-box" class="search" hidden>
       <input id="search" type="search" placeholder="Search devices  ( / )" aria-label="Search devices" autocomplete="off">
@@ -49,6 +54,7 @@
         </div>
       </div>
       <div id="racks" class="racks" hidden></div>
+      <div id="schedule" class="schedule-view" hidden></div>
     </div>
 
     <aside id="inspector" class="side-panel inspector" aria-label="Details" hidden></aside>

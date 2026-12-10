@@ -3,6 +3,7 @@
 // The loaded object is kept as-is apart from filling in missing collections,
 // so any property this version does not know about survives a round trip.
 
+import { cableAt, endLabel, mismatch, portOf } from './cables.js';
 import { devicesOverlap, deviceHeight, isRacked, rackHeight } from './placement.js';
 
 export const SCHEMA_VERSION = 1;
@@ -124,11 +125,22 @@ export function findIssues(site, config) {
   }
 
   site.cables.forEach((cable) => {
-    for (const end of ['a', 'b']) {
-      if (!devices.has(cable[end].device)) {
-        issues.push({ message: `Cable ${cable.label || cable.id} is attached to a device that does not exist.` });
+    const name = cable.label ? `Cable ${cable.label}` : 'An unlabelled cable';
+    let intact = true;
+    for (const key of ['a', 'b']) {
+      const end = cable[key];
+      if (!devices.has(end.device)) {
+        intact = false;
+        issues.push({ message: `${name} is attached to a device that does not exist.`, cable: cable.id });
+      } else if (end.port && !portOf(site, end)) {
+        intact = false;
+        issues.push({ message: `${name} is attached to a port that ${devices.get(end.device).name} no longer has.`, cable: cable.id });
+      } else if (cableAt(site, end, cable.id)) {
+        issues.push({ message: `${endLabel(site, end)} has more than one cable.`, cable: cable.id });
       }
     }
+    const warning = intact && mismatch(site, config, cable);
+    if (warning) issues.push({ message: `${name}: ${warning} (${endLabel(site, cable.a)} to ${endLabel(site, cable.b)}).`, cable: cable.id });
   });
 
   return issues;

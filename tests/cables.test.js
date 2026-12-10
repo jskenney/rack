@@ -1,0 +1,124 @@
+import { mergeConfig } from '../js/config.js';
+import { toCsv } from '../js/io/export.js';
+import {
+  addCable, cableAt, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, removeCable,
+  setCableEnd, socketChoices,
+} from '../js/model/cables.js';
+import { findIssues, parseSite } from '../js/model/schema.js';
+import { describeTrace, farEndFrom, traceCable } from '../js/model/trace.js';
+import { assert, equal, test } from './harness.js';
+
+const config = mergeConfig(null).config;
+const site = () =>
+  parseSite({
+    racks: [{ id: 'r1', name: 'A1' }],
+    devices: [
+      { id: 'srv', name: 'web-01', kind: 'server', portGroups: [{ id: 'g', count: 2, speed: '10G', connector: 'RJ45' }] },
+      { id: 'sw', name: 'sw-01', kind: 'switch', portGroups: [{ id: 'g', count: 4, speed: '10G', connector: 'RJ45' }, { id: 's', count: 2, speed: '25G', connector: 'SFP28' }] },
+      { id: 'p1', name: 'PP1', kind: 'patch-panel', portGroups: [{ id: 'g', count: 24, connector: 'RJ45' }] },
+      { id: 'p2', name: 'PP2', kind: 'patch-panel', portGroups: [{ id: 'g', count: 24, connector: 'RJ45' }] },
+      { id: 'bare', name: 'old-box' },
+    ],
+  }).site;
+const end = (device, port, side) => ({ device, ...(port && { port }), ...(side && { side }) });
+
+test('cables: only the two devices are required', () => {
+  const s = site();
+  const { cable } = addCable(s, end('bare'), end('sw'), { label: 'L1', type: '' });
+  equal([cable.a, cable.b, cable.label, 'type' in cable], [{ device: 'bare' }, { device: 'sw' }, 'L1', false]);
+  assert(addCable(s, end('bare'), end('sw')).cable, 'port-less ends never clash');
+  equal(addCable(s, end('bare'), end('bare')).error, 'A cable needs two different ends.');
+  equal(addCable(s, end('bare'), end('nope')).error, 'Both ends need a device.');
+});
+
+test('cables: a port holds one cable', () => {
+  const s = site();
+  assert(addCable(s, end('srv', 'g:1'), end('sw', 'g:1')).cable);
+  equal(addCable(s, end('srv', 'g:1'), end('sw', 'g:2')).error, 'web-01 · 1 already has a cable.');
+  equal(addCable(s, end('srv', 'g:2'), end('srv', 'g:2')).error, 'A cable needs two different ends.');
+  assert(addCable(s, end('srv', 'g:2'), end('sw', 'g:2')).cable);
+  removeCable(s, s.cables[0].id);
+  equal(cableAt(s, end('srv', 'g:1')), null);
+});
+
+test('cables: a patch-panel port takes one cable on each side', () => {
+  const s = site();
+  assert(addCable(s, end('srv', 'g:1'), end('p1', 'g:5')).cable, 'front is the default side');
+  assert(addCable(s, end('p1', 'g:5', 'rear'), end('p2', 'g:5', 'rear')).cable);
+  equal(addCable(s, end('sw', 'g:1'), end('p1', 'g:5', 'front')).error, 'PP1 · 5 (front) already has a cable.');
+  equal(s.cables[0].b, { device: 'p1', port: 'g:5' }, 'front is stored by omission');
+  equal(addCable(s, end('srv', 'g:2', 'rear'), end('sw', 'g:2')).cable.a, { device: 'srv', port: 'g:2' }, 'side is dropped off non-panels');
+});
+
+test('cables: moving an end checks the new socket', () => {
+  const s = site();
+  const first = addCable(s, end('srv', 'g:1'), end('sw', 'g:1')).cable;
+  addCable(s, end('srv', 'g:2'), end('sw', 'g:2'));
+  equal(setCableEnd(s, first.id, 'b', end('sw', 'g:2')), 'sw-01 · 2 already has a cable.');
+  equal(setCableEnd(s, first.id, 'b', end('sw', 'g:1')), null, 'its own socket is free to it');
+  equal(setCableEnd(s, first.id, 'b', end('sw', 'g:3')), null);
+  equal(first.b.port, 'g:3');
+});
+
+test('cables: connector compatibility is a warning', () => {
+  assert(connectorsCompatible(config, 'SFP+', 'SFP28'));
+  assert(connectorsCompatible(config, 'RJ45', undefined));
+  assert(!connectorsCompatible(config, 'RJ45', 'SFP28'));
+  assert(!connectorsCompatible(config, 'Odd', 'RJ45'));
+  const s = site();
+  const { cable } = addCable(s, end('srv', 'g:1'), end('sw', 's:1'));
+  equal(mismatch(s, config, cable), 'RJ45 is cabled to SFP28');
+  equal(findIssues(s, config).length, 1, 'reported as an issue, still loads');
+  equal(mismatch(s, config, addCable(s, end('bare'), end('sw', 's:2')).cable), null);
+});
+
+test('cables: socket choices mark what is taken and round-trip through select values', () => {
+  const s = site();
+  const { cable } = addCable(s, end('srv', 'g:1'), end('p1', 'g:1', 'rear'));
+  const panel = socketChoices(s, s.devices[2]);
+  equal(panel.length, 48);
+  equal(panel.filter((c) => c.taken).map((c) => c.label), ['1 rear — RJ45']);
+  equal(socketChoices(s, s.devices[2], cable.id).filter((c) => c.taken), []);
+  equal(socketChoices(s, s.devices[0])[1].label, '2 — 10G RJ45');
+  for (const e of [end('p1', 'g:3', 'rear'), end('p1', 'g:3'), end('srv')]) equal(endFromKey(e.device, endKey(e)), e);
+});
+
+test('trace: follows a run through any number of panels, from any segment', () => {
+  const s = site();
+  const c1 = addCable(s, end('srv', 'g:1'), end('p1', 'g:12')).cable;
+  const c2 = addCable(s, end('p2', 'g:7', 'rear'), end('p1', 'g:12', 'rear')).cable; // stored "backwards"
+  const c3 = addCable(s, end('p2', 'g:7', 'front'), end('sw', 'g:4')).cable;
+  const text = 'web-01 · 1 → PP1 · 12 (front) → PP2 · 7 (rear) → sw-01 · 4';
+  equal(describeTrace(s, c1), text);
+  equal(traceCable(s, c2).map((x) => x.cable.id), [c3.id, c2.id, c1.id], 'oriented from the stored a-end outwards');
+  equal(describeTrace(s, c2), 'sw-01 · 4 → PP2 · 7 (front) → PP1 · 12 (rear) → web-01 · 1');
+  equal(traceCable(s, c3).map((x) => x.cable.id).sort(), [c1.id, c2.id, c3.id].sort());
+  equal(endLabel(s, farEndFrom(s, c1, 'srv')), 'sw-01 · 4');
+  equal(endLabel(s, farEndFrom(s, c3, 'sw')), 'web-01 · 1');
+});
+
+test('trace: stops at an unpatched panel port and survives a loop', () => {
+  const s = site();
+  const c1 = addCable(s, end('srv', 'g:1'), end('p1', 'g:1')).cable;
+  equal(traceCable(s, c1).length, 1);
+  addCable(s, end('p1', 'g:2', 'rear'), end('p2', 'g:2', 'rear'));
+  const loop = addCable(s, end('p1', 'g:2', 'front'), end('p2', 'g:2', 'front')).cable;
+  equal(traceCable(s, loop).length, 2);
+});
+
+test('issues: cables on missing ports and doubled sockets are reported', () => {
+  const s = site();
+  s.cables.push(
+    { id: 'x', a: { device: 'srv', port: 'g:9' }, b: { device: 'sw' } },
+    { id: 'y', a: { device: 'srv', port: 'g:1' }, b: { device: 'sw' } },
+    { id: 'z', a: { device: 'srv', port: 'g:1' }, b: { device: 'bare' }, label: 'Z' }
+  );
+  const messages = findIssues(s, config).map((i) => i.message);
+  equal(messages.length, 3);
+  assert(messages[0].includes('no longer has'));
+  assert(messages[1].includes('more than one cable'));
+});
+
+test('export: CSV quotes only what needs it', () => {
+  equal(toCsv([['a', 'b,c', 'say "hi"'], [1, null, 'x\ny']]), 'a,"b,c","say ""hi"""\r\n1,,"x\ny"\r\n');
+});

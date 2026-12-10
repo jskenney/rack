@@ -7,7 +7,11 @@ import {
   applyTemplate, cablesOf, duplicateDevice, firstFit, highestUsedUnit, placeDevice,
   portGroupBlockers, removeRack, removeTemplate, saveAsTemplate, setOrDelete, unrackDevice,
 } from '../model/edit.js';
+import {
+  endFromKey, endKey, endLabel, mismatch, portOf, removeCable, setCableEnd, socketChoices,
+} from '../model/cables.js';
 import { newId } from '../model/ids.js';
+import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
 import { PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
@@ -74,13 +78,8 @@ function summarySections(device, site, config) {
   ];
 }
 
-function detailSections(device, site) {
+function detailSections(device, site, config, actions) {
   const template = site.templates.find((t) => t.id === device.template);
-  const nameOf = (id) => site.devices.find((d) => d.id === id)?.name || '(missing device)';
-  const portName = (deviceId, portId) => {
-    const other = site.devices.find((d) => d.id === deviceId);
-    return (other && expandPorts(other).find((p) => p.id === portId)?.name) || '';
-  };
   return [
     section('Asset', fields([
       ['Hostname', device.hostname],
@@ -117,13 +116,7 @@ function detailSections(device, site) {
       [['Port', (p) => p.name], ['Speed', (p) => p.speed], ['Connector', (p) => p.connector], ['Role', (p) => (p.role === 'data' ? '' : p.role)], ['IP', (p) => p.ip], ['MAC', (p) => p.mac], ['VLAN', (p) => p.vlan]],
       expandPorts(device)
     )),
-    section('Connections', table(
-      [['Port', (c) => c.herePort], ['To', (c) => c.there], ['Far port', (c) => c.therePort], ['Label', (c) => c.label], ['Type', (c) => c.type], ['Length', (c) => c.length]],
-      cablesOf(site, device.id).map((c) => {
-        const [here, there] = c.a.device === device.id ? [c.a, c.b] : [c.b, c.a];
-        return { ...c, herePort: portName(here.device, here.port), there: nameOf(there.device), therePort: portName(there.device, there.port) };
-      })
-    )),
+    connectionsSection(device, site, config, actions, false),
   ];
 }
 
@@ -400,19 +393,116 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
   );
 }
 
-function connectionsSection(device, site) {
-  const nameOf = (id) => site.devices.find((d) => d.id === id)?.name || '(missing device)';
-  const portName = (deviceId, portId) => {
-    const other = site.devices.find((d) => d.id === deviceId);
-    return (other && expandPorts(other).find((p) => p.id === portId)?.name) || '';
+function connectionsSection(device, site, config, actions, editable) {
+  const cables = cablesOf(site, device.id);
+  const mine = (c) => (c.a.device === device.id ? [c.a, c.b] : [c.b, c.a]);
+  const rows = cables.map((cable) => {
+    const [here, there] = mine(cable);
+    const far = farEndFrom(site, cable, device.id);
+    const through = traceCable(site, cable).length > 1;
+    const warning = mismatch(site, config, cable);
+    return h(
+      'tr',
+      { class: 'clickable', tabindex: 0, title: 'Show this cable',
+        onclick: () => actions.select({ type: 'cable', id: cable.id }),
+        onkeydown: (e) => e.key === 'Enter' && actions.select({ type: 'cable', id: cable.id }) },
+      h('td', { text: portOf(site, here)?.name ?? '—' }),
+      h('td', null, warning ? h('span', { class: 'warn-mark', title: warning, text: '⚠ ' }) : null, cable.label || ''),
+      h('td', { text: endLabel(site, there) }),
+      h('td', { text: through ? endLabel(site, far) : '' }),
+      h('td', { text: [cable.type, cable.length].filter(Boolean).join(' ') })
+    );
+  });
+
+  let connect = null;
+  if (editable) {
+    const free = socketChoices(site, device).filter((c) => !c.taken);
+    const from = select('connect-from', '', [['', device.portGroups?.length ? 'No specific port' : 'No ports defined'], ...free.map((c) => [endKey(c.end), c.label])], () => {});
+    connect = h(
+      'div',
+      { class: 'item-row' },
+      from,
+      h('button', { type: 'button', class: 'small', text: 'Connect to…', title: 'Then click the device at the other end',
+        onclick: () => actions.startCabling(endFromKey(device.id, from.value)) })
+    );
+  }
+  const body = [
+    rows.length
+      ? h('table', { class: 'items' },
+          h('thead', null, h('tr', null, ['Port', 'Cable', 'To', 'Far end', ''].map((t) => h('th', { text: t })))),
+          h('tbody', null, rows))
+      : null,
+    connect,
+  ];
+  if (!editable) return section('Connections', body);
+  return collapsible('connections', `Connections${cables.length ? ` (${cables.length})` : ''}`, cables.length > 0, body);
+}
+
+// ---- cable ---------------------------------------------------------------
+
+function cableForm(cable, site, config, actions) {
+  const { change, warn } = actions;
+  const edit = (fn) => change((draft) => fn(draft.cables.find((c) => c.id === cable.id), draft));
+  const set = (key) => (value) => edit((c) => setOrDelete(c, key, value));
+  const warning = mismatch(site, config, cable);
+
+  const endRow = (which, title) => {
+    const end = cable[which];
+    const device = site.devices.find((d) => d.id === end.device);
+    if (!device) return row(title, h('span', { text: '(missing device)' }));
+    const choices = socketChoices(site, device, cable.id);
+    return h(
+      'div',
+      { class: 'form-row' },
+      h('span', { text: title }),
+      h(
+        'div',
+        { class: 'end-controls' },
+        h('button', { type: 'button', class: 'small link', text: device.name, title: 'Show this device', onclick: () => actions.select({ type: 'device', id: device.id }) }),
+        select(`cable-${which}`, endKey(end), [['', 'No specific port'], ...choices.filter((c) => !c.taken).map((c) => [endKey(c.end), c.label])], (key) => {
+          let error;
+          const ok = edit((c, draft) => {
+            error = setCableEnd(draft, c.id, which, endFromKey(device.id, key));
+            return !error;
+          });
+          if (!ok) {
+            warn(error);
+            actions.refresh();
+          }
+        }, { 'aria-label': `${title} port` })
+      )
+    );
   };
-  return section('Connections', table(
-    [['Port', (c) => c.herePort], ['To', (c) => c.there], ['Far port', (c) => c.therePort], ['Label', (c) => c.label], ['Type', (c) => c.type], ['Length', (c) => c.length]],
-    cablesOf(site, device.id).map((c) => {
-      const [here, there] = c.a.device === device.id ? [c.a, c.b] : [c.b, c.a];
-      return { ...c, herePort: portName(here.device, here.port), there: nameOf(there.device), therePort: portName(there.device, there.port) };
-    })
-  ));
+
+  return h(
+    'form',
+    { class: 'form', onsubmit: (e) => e.preventDefault() },
+    warning ? h('p', { class: 'alert', style: `border-color:${config.severities.warning}`, text: `Connector mismatch: ${warning}.` }) : null,
+    endRow('a', 'From'),
+    endRow('b', 'To'),
+    row('Label', textInput('cable-label', cable.label, set('label'))),
+    row('Type', select('cable-type', cable.type, [['', '—'], ...config.cableTypes.map((x) => [x, x])], set('type'))),
+    row('Colour', select('cable-color', cable.color, [['', '—'], ...config.cableColors.map((x) => [x, x[0].toUpperCase() + x.slice(1)])], set('color'))),
+    row('Length', textInput('cable-length', cable.length, set('length'), { placeholder: 'e.g. 2m' })),
+    row('Label at from', textInput('cable-labelA', cable.labelA, set('labelA'), { placeholder: 'If the ends are labelled differently' })),
+    row('Label at to', textInput('cable-labelB', cable.labelB, set('labelB'))),
+    row('Notes', h('textarea', { name: 'cable-notes', rows: 2, text: cable.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
+    h('div', { class: 'form-actions' },
+      h('button', { type: 'button', class: 'danger', text: 'Delete cable', onclick: () => change((draft) => removeCable(draft, cable.id)) }))
+  );
+}
+
+function cableSummary(cable, site, config) {
+  const warning = mismatch(site, config, cable);
+  return [
+    warning ? h('p', { class: 'alert', style: `border-color:${config.severities.warning}`, text: `Connector mismatch: ${warning}.` }) : null,
+    fields([
+      ['From', endLabel(site, cable.a)], ['To', endLabel(site, cable.b)], ['Label', cable.label],
+      ['Type', cable.type], ['Colour', cable.color], ['Length', cable.length],
+      ['Label at from', cable.labelA], ['Label at to', cable.labelB],
+    ]),
+    has(cable.notes) ? h('p', { class: 'notes', text: cable.notes }) : null,
+  ];
 }
 
 // ---- device --------------------------------------------------------------
@@ -500,7 +590,7 @@ function deviceForm(device, site, config, actions) {
       hardwareSection(device, edit, config, false),
       portsSection(device, edit, { site, config, actions, isTemplate: false })
     ),
-    connectionsSection(device, site),
+    h('div', { class: 'form' }, connectionsSection(device, site, config, actions, true)),
   ];
 }
 
@@ -603,7 +693,8 @@ export function renderInspector(container, { site, config, selected, editable, a
   const device = pick('device', site.devices);
   const rack = pick('rack', site.racks);
   const template = pick('template', site.templates);
-  container.hidden = !device && !rack && !template;
+  const cable = pick('cable', site.cables);
+  container.hidden = !device && !rack && !template && !cable;
   if (container.hidden) return container.replaceChildren();
 
   const key = `${selected.type}:${selected.id}`;
@@ -621,7 +712,15 @@ export function renderInspector(container, { site, config, selected, editable, a
       h('p', { class: 'inspector-subtitle', text: positionText(device, rackOfDevice) }),
       editable
         ? deviceForm(device, site, config, actions)
-        : [summarySections(device, site, config), detailSections(device, site)],
+        : [summarySections(device, site, config), detailSections(device, site, config, actions)],
+    ];
+  } else if (cable) {
+    const run = traceCable(site, cable);
+    body = [
+      h('h2', { class: 'inspector-title', text: cable.label ? `Cable ${cable.label}` : 'Cable' }),
+      h('p', { class: 'inspector-subtitle', text: describeTrace(site, cable) }),
+      run.length > 1 ? h('p', { class: 'hint', text: `Part of a run of ${run.length} cables through patch panels; the whole run is highlighted.` }) : null,
+      editable ? cableForm(cable, site, config, actions) : cableSummary(cable, site, config),
     ];
   } else if (template) {
     body = [
