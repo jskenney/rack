@@ -204,6 +204,14 @@ export function renderFloor(container, ctx) {
   });
 
   const loose = groups.find((g) => !g.row) || { racks: [] };
+  // The first room takes in the racks that are waiting, along its first row,
+  // so there is something on the grid to move about straight away.
+  const addFirstOrNextRoom = () => actions.change((draft) => {
+    const first = (draft.rooms || []).length === 0;
+    const waiting = first ? loose.racks.map((r) => r.id) : [];
+    const room = addRoom(draft, 'Room', { ...DEFAULT_ROOM, cols: Math.max(DEFAULT_ROOM.cols, waiting.length + 2) });
+    waiting.forEach((id, i) => placeRack(draft, id, room.rows[0].id, i + 1));
+  });
   const looseBlock = loose.racks.length || !rooms.length || editable
     ? h('section', { class: 'floor-room loose' },
       h('header', null,
@@ -214,7 +222,12 @@ export function renderFloor(container, ctx) {
         editable ? small('Add rack', () => actions.addRack(null)) : null),
       h('div', { class: 'floor-line', 'data-row': '' },
         loose.racks.map((rack) => tile(site, config, rack, isSelected(rack))),
-        loose.racks.length === 0 ? h('span', { class: 'hint floor-none', text: rooms.length ? 'Drag a rack here to take it out of its room.' : 'No racks yet.' }) : null))
+        loose.racks.length === 0 ? h('span', { class: 'hint floor-none', text: rooms.length ? 'Drag a rack here to take it out of its room.' : 'No racks yet.' }) : null),
+      editable && !rooms.length && loose.racks.length
+        ? h('p', { class: 'floor-start' },
+          h('button', { type: 'button', class: 'primary', text: 'Lay these out in a room', onclick: addFirstOrNextRoom }),
+          h('span', { class: 'hint', text: 'A room is a grid of rack spaces. Racks can then be dragged to any row and space.' }))
+        : null)
     : '';
 
   container.replaceChildren(
@@ -225,7 +238,7 @@ export function renderFloor(container, ctx) {
         : 'Click a rack or a row name to open it.' }),
       h('span', { class: 'spacer' }),
       small('Show all racks', () => actions.open(null), 'Open every rack in the rack view'),
-      editable ? h('button', { type: 'button', text: 'Add room', onclick: () => actions.change((draft) => { addRoom(draft, 'Room', DEFAULT_ROOM); }) }) : null),
+      editable ? h('button', { type: 'button', text: 'Add room', onclick: addFirstOrNextRoom }) : null),
     // Racks waiting for a place come first, so they are in reach of the rooms below.
     looseBlock,
     ...rooms

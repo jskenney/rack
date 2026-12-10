@@ -2221,3 +2221,10 @@ details.inspector-section details.inspector-section {
     border-color: #ccc;
   }
 }
+
+.floor-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 2px;
+}
