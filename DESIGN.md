@@ -386,7 +386,20 @@ Ports are defined in groups, the way they are described in conversation:
 | `connector` | `RJ45`, `SFP`, `SFP+`, `SFP28`, `QSFP+`, `QSFP28`, `QSFP-DD`, `LC`, `MPO` (configurable) |
 | `role`      | `data` (default), `ipmi`, `mgmt`, `console`, `uplink` |
 | `prefix`, `start` | Port naming: `prefix` + number from `start` (default `1`) |
-| `face`      | `front` or `rear`; where the ports are, for drawing |
+| `face`      | `front` or `rear`; which side of the device the ports are on |
+| `rows`      | How many rows the block of ports has on the faceplate (default 1) |
+| `order`     | With more than one row: `down` (default; 1 above 2, 3 above 4, as on most switches) or `across` (1, 2, 3 along the top row) |
+
+Groups sit left to right on the faceplate in the order they are listed, so
+the list order, `rows`, `order` and `face` together describe where each
+socket physically is. The editor has these as a second line under each group
+with buttons to move a block left or right, and a small live picture of the
+faceplate: cabled ports filled, ports with a role other than `data` coloured
+and named in a legend (IPMI amber, management teal, console purple, uplink
+pink). The same layout and colours are used by the cabling explorer and by
+the rack view at high zoom, so the IPMI port can be found at a glance. A
+single port's role can be overridden in the per-port details (`"role"` in
+`ports`).
 
 A port is addressed as *group id + index* (`g3:5`), so individual ports are not
 stored unless they carry data. Per-port details are sparse overrides:
@@ -485,7 +498,8 @@ template palette are hidden and the inspector becomes a details view.
 - Each device is a block spanning its U height, coloured by kind, showing its
   name, a secondary line (role or hardware summary, configurable), a status
   marker, and its alert text if any.
-- A **Front / Rear** toggle switches the face. Full-depth devices appear on
+- A **Front / Rear** toggle switches the face. It appears only once a device
+  is half depth, since until then both sides are the same. Full-depth devices appear on
   both; half-depth devices only on their own face, with the opposite face
   showing the space as free.
 - At high zoom, devices draw their individual ports, coloured by connector
@@ -627,10 +641,20 @@ view at high zoom (section 5.2).
 For sites larger than fit on screen as elevations.
 
 - Rooms contain rows; rows contain racks in order. Each rack is drawn as a
-  compact tile showing its name, how full it is, and its worst device status.
+  compact tile showing its name, how full it is, and a count of devices with
+  an alert, coloured by the most serious one.
 - Clicking a row opens that row in the rack view; clicking a rack opens it
-  alone. Racks can be dragged to reorder or move between rows.
-- A site with no rooms defined skips this view entirely.
+  alone. A line above the racks says what is shown, with "Show all racks".
+  Selecting or searching for something outside that row or rack shows
+  everything again.
+- Racks can be dragged to reorder them or move them between rows. Rooms and
+  rows are added, renamed and deleted here; deleting one keeps its racks,
+  which become unassigned. A rack's row can also be chosen in its details.
+- The view is always available: with no rooms it lists the racks as
+  unassigned and offers "Add room". (This replaces the earlier idea of
+  hiding the view until rooms exist, which left no way to create the first.)
+- In the rack view, each row is its own line of racks under a
+  "Room · Row" heading once any room exists.
 
 ### 5.8 Search and filtering
 
@@ -650,17 +674,25 @@ devices by kind, status or tag.
 ### 5.10 Export and print
 
 - **JSON** — the full layout (section 2.2).
-- **CSV** — device inventory; cable schedule.
-- **SVG / print** — a print stylesheet lays out rack elevations one or more per
-  page with a legend; individual racks can be saved as SVG.
+- **CSV** — device inventory ("Devices CSV" in the status bar); cable schedule
+  (in the Cables view).
+- **Print** — "Print" in the status bar prints the current view without the
+  controls, in light colours whatever the theme. Racks are scaled so a rack
+  fits on one sheet of A4 or Letter and never splits across pages; several
+  fit side by side. Cable lines are left out of printed racks. The explorer
+  prints its saved arrangement.
+- **SVG** — "Save as SVG" in a rack's details saves that rack as a
+  standalone picture.
 
 ## 6. Scale
 
 The target is hundreds of racks and thousands of devices in one file, while
 staying pleasant at three racks.
 
-- The rack view draws only racks that are scrolled into view.
-- Ports and cable labels are drawn only above a zoom threshold.
+- Above 16 racks, the rack view draws a rack's contents only when it comes
+  near the visible area. Cables to racks not yet drawn are positioned from
+  the rack's frame, and everything is drawn before printing.
+- Ports are drawn on devices from 140% zoom; cable labels from 100%.
 - Lookups (device by id, cables by device, occupancy by rack) are indexed in
   memory and rebuilt incrementally.
 - Autosave is debounced. If the layout outgrows `localStorage`, the working
@@ -699,11 +731,8 @@ staying pleasant at three racks.
 5. **Cabling explorer.** Cable visibility control (all, selected, hidden),
    individually drawn ports, and the cabling explorer.
 6. **Scale and output.** Rooms and rows, floor view, front and rear faces,
-   lazy drawing, print, SVG and CSV export, issues list.
-   Also a **port layout editor**: arrange a device's ports as they sit on its
-   faceplate (rows, order, front or rear, gaps), with roles such as IPMI
-   marked clearly, so the explorer and the rack view at high zoom show ports
-   where they physically are.
+   lazy drawing, print, SVG and CSV export, clickable issues list, and the
+   port layout editor with ports drawn in the rack view at high zoom.
 7. **Stretch.** Power and the power explorer, multi-node chassis, breakout
    cables, direct file save.
 

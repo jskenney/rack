@@ -2,6 +2,7 @@
 
 import { kindOf, statusOf } from '../config.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
+import { portBlocks } from '../model/ports.js';
 import { rackGroups, sortedRacks } from '../model/rooms.js';
 import { h, s } from './dom.js';
 
@@ -38,7 +39,42 @@ function statusMarker(status, cx, cy) {
   }
 }
 
-function drawDevice(device, y, { config, selected, onSelect, editable, matchIds, cablingFromId }) {
+// Above this zoom a device shows its individual ports (DESIGN.md 5.2).
+export const PORTS_FROM_ZOOM = 1.35;
+const CELL = 7; // one port and its gap
+
+/** The device's ports as small squares, right-aligned: filled when cabled, coloured by role. */
+function drawPorts(device, height, { face, cabled, right }) {
+  const maxRows = Math.max(1, Math.floor((height - 4) / CELL));
+  const blocks = portBlocks(device, face === 'rear' ? 'rear' : 'front').map(({ grid }) => {
+    if (grid.length <= maxRows) return grid;
+    // Too many rows for this device's height: keep the numbering, use the rows there are.
+    const ports = grid[0].flatMap((_, c) => grid.map((row) => row[c])).filter(Boolean);
+    const cols = Math.ceil(ports.length / maxRows);
+    return Array.from({ length: maxRows }, (_, r) => Array.from({ length: cols }, (_, c) => ports[c * maxRows + r] ?? null));
+  });
+  if (!blocks.length) return null;
+  const width = blocks.reduce((n, grid) => n + grid[0].length * CELL + 4, 0);
+  if (width > right - 70) return null; // no room beside the name
+  const rows = Math.max(...blocks.map((grid) => grid.length));
+  const top = Math.max(2, (Math.min(height, Math.max(rows * CELL + 3, U)) - rows * CELL) / 2);
+  const group = s('g', { class: 'device-ports' }, s('rect', { x: right - width - 4, y: 1.5, width: width + 4, height: height - 3, class: 'device-body-fill' }));
+  let x = right - width;
+  for (const grid of blocks) {
+    grid.forEach((row, r) => row.forEach((port, c) => {
+      if (!port) return;
+      const special = port.role !== 'data';
+      group.append(s('rect', {
+        x: x + c * CELL, y: top + r * CELL, width: CELL - 2, height: CELL - 2, rx: 1,
+        class: `port${cabled.has(`${device.id}|${port.id}`) ? ' cabled' : ''}${special ? ` role-${port.role}` : ''}`,
+      }, s('title', { text: `${port.name}${special ? ` (${port.role === 'ipmi' ? 'IPMI' : port.role})` : ''}` })));
+    }));
+    x += grid[0].length * CELL + 4;
+  }
+  return group;
+}
+
+function drawDevice(device, y, { config, selected, onSelect, editable, matchIds, cablingFromId, zoom, face, cabled }) {
   const dim = matchIds && !matchIds.has(device.id);
   const height = deviceHeight(device) * U;
   const kind = kindOf(config, device);
@@ -94,6 +130,7 @@ function drawDevice(device, y, { config, selected, onSelect, editable, matchIds,
     s('rect', { x: 0.5, y: 0.5, width: 5, height: height - 1, rx: 2, fill: kind.color }),
     line,
     tall && device.role ? s('text', { x: 12, y: 31, class: 'device-text device-role', text: device.role }) : null,
+    zoom >= PORTS_FROM_ZOOM && device.portGroups?.length ? drawPorts(device, height, { face, cabled, right: marker ? BAY - 28 : BAY - 5 }) : null,
     marker && s('rect', { x: BAY - 26, y: 1.5, width: 25, height: Math.min(height, U * 2) - 3, class: 'device-body-fill' }),
     marker,
     selected && editable
@@ -227,6 +264,8 @@ export function fillAllRacks(container) {
  */
 export function renderRacks(container, ctx) {
   const { site, scope } = ctx;
+  // Which ports have a cable, looked up once for every device drawn.
+  ctx = { ...ctx, cabled: new Set(site.cables.flatMap((c) => [c.a, c.b]).filter((e) => e.port).map((e) => `${e.device}|${e.port}`)) };
   const byRack = new Map();
   for (const device of site.devices) {
     if (!isRacked(device)) continue;

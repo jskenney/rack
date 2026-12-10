@@ -41,6 +41,15 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   any cable in a run highlights the whole run end to end.
 - The **Cables** view lists every cable, sortable and searchable, with a CSV
   export.
+- The **Floor** view shows rooms, rows and every rack as a tile. Add rooms and
+  rows there, drag racks between rows, and click a row or rack to open it.
+- **Front / Rear** appears once a device is half depth.
+- In a device's **Ports** section, set how each block of ports sits on the
+  faceplate (rows, numbering, side, order). The small picture there, the
+  explorer and the rack view at 140% zoom or more all show ports in that
+  layout, with IPMI and other special ports coloured.
+- **Print** and **Devices CSV** are at the bottom right; **Save as SVG** is in
+  a rack's details. The **Issues** list at the bottom links to each problem.
 - Press `/` to search by name, serial, IP, model, tag, status or anything else
   recorded; devices that do not match are dimmed.
 - Changes are kept in your browser automatically. **Save JSON** saves the
@@ -84,8 +93,8 @@ Then open `http://localhost:8000/`. Tests run in the browser at
 
 ## Status
 
-Stages 1 to 5 of the build order: loading, rack view, editing racks and
-devices, drag and drop, undo, autosave and download, asset and hardware
-detail, port groups, templates, search, cabling, patch-panel tracing, the
-cable schedule and the cabling explorer. Rooms and rows, the floor view,
-printing and exports follow.
+Stages 1 to 6 of the build order are done: loading, rack view, editing,
+drag and drop, undo, autosave, asset and hardware detail, ports and their
+layout, templates, search, cabling, patch-panel tracing, the cable schedule,
+the cabling explorer, rooms and rows, the floor view, printing and exports.
+Power, multi-node chassis and breakout cables remain as stretch items.

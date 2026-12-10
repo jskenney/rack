@@ -8,12 +8,12 @@ import {
   portGroupBlockers, removeRack, removeTemplate, saveAsTemplate, setOrDelete, unrackDevice,
 } from '../model/edit.js';
 import {
-  endFromKey, endKey, endLabel, mismatch, portOf, removeCable, setCableEnd, socketChoices,
+  cableAt, endFromKey, endKey, endLabel, mismatch, portOf, removeCable, setCableEnd, socketChoices,
 } from '../model/cables.js';
 import { newId } from '../model/ids.js';
 import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
-import { PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
+import { groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
 import { cableColor } from './cables.js';
 import { moveRack, rowList, rowName } from '../model/rooms.js';
@@ -305,6 +305,40 @@ function hardwareSection(obj, edit, config, isTemplate) {
 
 // ---- ports ---------------------------------------------------------------
 
+const roleName = (r) => (r === 'ipmi' ? 'IPMI' : r === 'mgmt' ? 'Management' : r[0].toUpperCase() + r.slice(1));
+
+/**
+ * A small picture of the device's ports as they sit on it: blocks left to
+ * right, cabled ports filled, and ports with a special role (IPMI and so on)
+ * coloured and named, so the right socket can be found on the real thing.
+ */
+export function faceplate(device, site) {
+  const plate = (face, label) => {
+    const blocks = portBlocks(device, face).filter((b) => face ? b.group.face === face : !b.group.face);
+    if (!blocks.length) return null;
+    return h('div', { class: 'fp' },
+      label ? h('span', { class: 'fp-face', text: label }) : null,
+      blocks.map(({ grid }) =>
+        h('div', { class: 'fp-block', style: `grid-template-columns:repeat(${grid[0].length}, 1fr)` },
+          grid.flat().map((port) => {
+            if (!port) return h('span', { class: 'fp-gap' });
+            const cabled = site && cableAt(site, { device: device.id, port: port.id });
+            const special = port.role !== 'data';
+            return h('span', {
+              class: `fp-port${cabled ? ' cabled' : ''}${special ? ` role-${port.role}` : ''}`,
+              title: `${port.name}${special ? ` — ${roleName(port.role)}` : ''}${[port.speed, port.connector].some(Boolean) ? ` — ${[port.speed, port.connector].filter(Boolean).join(' ')}` : ''}${cabled ? ' — cabled' : ''}`,
+              text: port.name.length <= 3 ? port.name : '',
+            });
+          }))));
+  };
+  const roles = [...new Set(expandPorts(device).map((p) => p.role).filter((r) => r !== 'data'))];
+  return h('div', { class: 'faceplate', 'aria-label': 'Port layout' },
+    plate(null, (device.portGroups || []).some((g) => g.face) ? 'Any' : ''), plate('front', 'Front'), plate('rear', 'Rear'),
+    h('div', { class: 'fp-legend' },
+      site ? h('span', null, h('i', { class: 'fp-port cabled' }), 'Cabled') : null,
+      roles.map((r) => h('span', null, h('i', { class: `fp-port role-${r}` }), roleName(r)))));
+}
+
 function portsSection(obj, edit, { site, config, actions, isTemplate }) {
   const groups = obj.portGroups || [];
   const reject = (message) => {
@@ -332,7 +366,7 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
       }, { title: 'Quantity', 'aria-label': 'Quantity', style: '--w:0.9' }),
       select(`pg.${i}.speed`, group.speed, [['', 'Speed'], ...config.speeds.map((x) => [x, x])], setGroup(i, 'speed'), { 'aria-label': 'Speed', style: '--w:1.6' }),
       select(`pg.${i}.connector`, group.connector, [['', 'Connector'], ...config.connectors.map((x) => [x, x])], setGroup(i, 'connector'), { 'aria-label': 'Connector', style: '--w:2' }),
-      select(`pg.${i}.role`, group.role || 'data', PORT_ROLES.map((r) => [r, r === 'ipmi' ? 'IPMI' : r[0].toUpperCase() + r.slice(1)]),
+      select(`pg.${i}.role`, group.role || 'data', PORT_ROLES.map((r) => [r, roleName(r)]),
         (role) => edit((o) => setOrDelete(o.portGroups[i], 'role', role === 'data' ? null : role)), { 'aria-label': 'Role', style: '--w:1.8' }),
       textInput(`pg.${i}.prefix`, group.prefix, setGroup(i, 'prefix'), { placeholder: 'Prefix', title: 'Port name prefix, e.g. "eth"', 'aria-label': 'Port name prefix', style: '--w:1' }),
       h('button', {
@@ -345,6 +379,24 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
           });
         },
       })
+    );
+
+  // How the group sits on the faceplate (DESIGN.md 4.5).
+  const layoutRow = (group, i) =>
+    h(
+      'div',
+      { class: 'item-row layout-row' },
+      h('span', { class: 'hint', text: 'Layout' }),
+      select(`pg.${i}.rows`, String(groupRows(group)), [1, 2, 3, 4].map((n) => [String(n), n === 1 ? '1 row' : `${n} rows`]),
+        (v) => edit((o) => setOrDelete(o.portGroups[i], 'rows', Number(v) > 1 ? Number(v) : null)), { 'aria-label': 'Rows', style: '--w:1.7' }),
+      select(`pg.${i}.order`, groupOrder(group), [['down', 'Down'], ['across', 'Across']],
+        (v) => edit((o) => setOrDelete(o.portGroups[i], 'order', v === 'across' ? v : null)),
+        { 'aria-label': 'Numbering', title: 'How the ports are numbered. Down: 1 above 2, 3 above 4. Across: 1, 2, 3 along the top row.', disabled: groupRows(group) === 1, style: '--w:1.6' }),
+      select(`pg.${i}.face`, group.face || '', [['', 'Any side'], ['front', 'Front'], ['rear', 'Rear']], setGroup(i, 'face'), { 'aria-label': 'Side of the device', title: 'Which side of the device these ports are on', style: '--w:1.9' }),
+      h('button', { type: 'button', class: 'icon-button small', text: '←', title: 'Move this block left', 'aria-label': 'Move this block left', disabled: i === 0,
+        onclick: () => edit((o) => { moveGroup(o, group.id, -1); }) }),
+      h('button', { type: 'button', class: 'icon-button small', text: '→', title: 'Move this block right', 'aria-label': 'Move this block right', disabled: i === groups.length - 1,
+        onclick: () => edit((o) => { moveGroup(o, group.id, 1); }) })
     );
 
   const shorthand = h('input', {
@@ -377,18 +429,22 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
   return collapsible(
     'ports', 'Ports', groups.length > 0,
     groups.length ? h('p', { class: 'summary', text: describePortGroups(obj) }) : null,
-    groups.map(groupRow),
+    groups.map((group, i) => [groupRow(group, i), layoutRow(group, i)]),
+    groups.length ? faceplate(obj, isTemplate ? null : site) : null,
     h('div', { class: 'item-row' }, shorthand, h('button', { type: 'button', class: 'small', text: 'Add ports', onclick: addShorthand })),
     ports.length
       ? collapsible(
           'port-details', 'Per-port details', hasPortDetails,
           h('div', { class: 'port-grid' },
-            ['Port', 'IP', 'MAC', 'VLAN'].map((label) => h('span', { class: 'port-grid-head', text: label })),
+            ['Port', 'Role', 'IP', 'MAC', 'VLAN'].map((label) => h('span', { class: 'port-grid-head', text: label })),
             ports.map((port) => {
               const own = obj.ports?.[port.id] || {};
               const cell = (key, placeholder) =>
                 textInput(`port.${port.id}.${key}`, own[key], setPort(port.id, key), { placeholder, 'aria-label': `${port.name} ${key}` });
-              return [cell('name', port.name), cell('ip', ''), cell('mac', ''), cell('vlan', '')];
+              const groupRole = groups.find((g) => g.id === port.group)?.role || 'data';
+              const role = select(`port.${port.id}.role`, port.role, PORT_ROLES.map((r) => [r, roleName(r)]),
+                (v) => setPort(port.id, 'role')(v === groupRole ? null : v), { 'aria-label': `${port.name} role` });
+              return [cell('name', port.name), role, cell('ip', ''), cell('mac', ''), cell('vlan', '')];
             }))
         )
       : null

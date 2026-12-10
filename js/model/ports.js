@@ -36,6 +36,57 @@ export function expandPorts(device) {
   return out;
 }
 
+// ---- faceplate layout (DESIGN.md 4.5) --------------------------------------
+//
+// A group may say how its ports sit on the device: `rows` (how many rows the
+// block has), `order` ("down": numbered top to bottom in each column, as on
+// most switches, or "across": left to right along each row) and `face`
+// ("front" or "rear"). Groups appear left to right in the order they are listed.
+
+export const groupRows = (group) => (Number.isInteger(group.rows) && group.rows > 1 ? Math.min(group.rows, 8) : 1);
+export const groupOrder = (group) => (group.order === 'across' ? 'across' : 'down');
+
+/**
+ * The grid a group's ports form: rows of port numbers (1-based within the
+ * group), with null where the block has no port.
+ */
+export function groupGrid(group) {
+  const count = Number.isInteger(group.count) && group.count > 0 ? group.count : 0;
+  const rows = Math.min(groupRows(group), Math.max(count, 1));
+  const cols = Math.ceil(count / rows);
+  const grid = Array.from({ length: rows }, () => Array(cols).fill(null));
+  for (let i = 0; i < count; i++) {
+    const [r, c] = groupOrder(group) === 'across' ? [Math.floor(i / cols), i % cols] : [i % rows, Math.floor(i / rows)];
+    grid[r][c] = i + 1;
+  }
+  return grid;
+}
+
+/**
+ * A device's ports as blocks laid out as on its faceplate.
+ * @param {'front'|'rear'} [face] leave out the groups that are on the other face
+ * @returns {{group: object, grid: (object|null)[][]}[]} grid cells are ports from expandPorts
+ */
+export function portBlocks(device, face) {
+  const ports = new Map(expandPorts(device).map((p) => [p.id, p]));
+  return (device.portGroups || [])
+    .filter((g) => !face || !g.face || g.face === face)
+    .map((group) => ({
+      group,
+      grid: groupGrid(group).map((row) => row.map((n) => (n ? ports.get(`${group.id}:${n}`) : null))),
+    }));
+}
+
+/** Move a group one place earlier or later on the faceplate. */
+export function moveGroup(device, groupId, by) {
+  const groups = device.portGroups || [];
+  const from = groups.findIndex((g) => g.id === groupId);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= groups.length) return false;
+  groups.splice(to, 0, ...groups.splice(from, 1));
+  return true;
+}
+
 /** "8 × 25G SFP28, 2 × 100G QSFP28" */
 export function describePortGroups(device) {
   return (device.portGroups || [])

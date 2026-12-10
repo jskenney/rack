@@ -2,7 +2,7 @@ import { mergeConfig } from '../js/config.js';
 import {
   addDevice, applyTemplate, portGroupBlockers, removeTemplate, saveAsTemplate, templateProto,
 } from '../js/model/edit.js';
-import { parsePortShorthand } from '../js/model/ports.js';
+import { groupGrid, moveGroup, portBlocks, parsePortShorthand } from '../js/model/ports.js';
 import { parseSite } from '../js/model/schema.js';
 import { searchDevices } from '../js/model/search.js';
 import { assert, equal, test } from './harness.js';
@@ -93,4 +93,25 @@ test('search: matches any recorded field, all words required', () => {
   equal(names('prod web'), ['web-01']);
   equal(names('prod switch'), []);
   equal(names('   '), []);
+});
+
+test('ports: a group is laid out as a grid, numbered down or across', () => {
+  equal(groupGrid({ count: 4 }), [[1, 2, 3, 4]]);
+  equal(groupGrid({ count: 6, rows: 2 }), [[1, 3, 5], [2, 4, 6]]);
+  equal(groupGrid({ count: 6, rows: 2, order: 'across' }), [[1, 2, 3], [4, 5, 6]]);
+  equal(groupGrid({ count: 5, rows: 2 }), [[1, 3, 5], [2, 4, null]]);
+  equal(groupGrid({ count: 1, rows: 3 }), [[1]]);
+  equal(groupGrid({ count: 0 }), [[]]);
+});
+
+test('ports: blocks follow the group order and can be limited to one face', () => {
+  const device = { id: 'd', portGroups: [
+    { id: 'a', count: 4, rows: 2 }, { id: 'm', count: 1, role: 'ipmi', face: 'rear' }, { id: 'f', count: 2, face: 'front' },
+  ], ports: { 'a:3': { role: 'uplink' } } };
+  equal(portBlocks(device).map((b) => b.group.id), ['a', 'm', 'f']);
+  equal(portBlocks(device, 'rear').map((b) => b.group.id), ['a', 'm']);
+  equal(portBlocks(device, 'front').map((b) => b.group.id), ['a', 'f']);
+  equal(portBlocks(device)[0].grid.map((row) => row.map((p) => `${p.name}${p.role === 'data' ? '' : `/${p.role}`}`)), [['1', '3/uplink'], ['2', '4']]);
+  equal([moveGroup(device, 'f', -1), device.portGroups.map((g) => g.id).join('')], [true, 'afm']);
+  equal([moveGroup(device, 'a', -1), moveGroup(device, 'm', 1), moveGroup(device, 'zz', 1)], [false, false, false]);
 });

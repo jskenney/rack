@@ -10,13 +10,14 @@ import {
   cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket,
 } from '../model/cables.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
-import { describePortGroups, expandPorts } from '../model/ports.js';
+import { describePortGroups, expandPorts, portBlocks } from '../model/ports.js';
 import { searchDevices } from '../model/search.js';
 import { traceCable } from '../model/trace.js';
 import { cableColor } from './cables.js';
 import { h, s } from './dom.js';
 
 const THRESHOLD = 4;
+const ROLE_NAMES = { ipmi: 'IPMI', mgmt: 'Management', console: 'Console', uplink: 'Uplink' };
 const MARGIN = 24; // space around the arrangement
 let dragging = null;
 let current = null; // the context of the latest render, for event handlers wired once
@@ -90,6 +91,8 @@ function socketButton(site, device, end, label, { onScreen, lit }, extraClass = 
     title = `${endLabel(site, end)} → ${endLabel(site, other)}${state === 'elsewhere' ? ' (click to bring it on screen)' : ''}`;
   }
   const key = endKey(end);
+  const role = /role-(\w+)/.exec(extraClass)?.[1];
+  if (role) title = `${ROLE_NAMES[role] || role} port. ${title}`;
   return h('button', {
     type: 'button', title, text: label, 'data-owner': device.id, 'data-key': key,
     class: `x-socket ${state} ${extraClass}${lit.has(`${device.id}|${key}`) ? ' lit' : ''}`,
@@ -100,18 +103,27 @@ function card(site, config, device, view) {
   const { isFocus, connected, actions, editable } = view;
   const ports = expandPorts(device);
   const panel = isPassThrough(device);
-  const groups = (device.portGroups || []).map((group) => {
-    const mine = ports.filter((p) => p.group === group.id);
+  // Ports are laid out as on the faceplate; a long row is folded into bands
+  // so the card stays a workable width.
+  const BAND = 12;
+  const groups = portBlocks(device).map(({ group, grid }) => {
+    const bands = [];
+    for (let from = 0; from < grid[0].length; from += BAND) bands.push(grid.map((row) => row.slice(from, from + BAND)));
     const rowOf = (side) =>
       h('div', { class: 'x-ports' },
         side ? h('span', { class: 'x-side', text: side }) : null,
-        mine.map((port) => socketButton(
-          site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, view,
-          port.role !== 'data' ? 'mgmt' : '')));
+        h('div', { class: 'x-bands' }, bands.map((band) =>
+          h('div', { class: 'x-grid', style: `grid-template-columns:repeat(${band[0].length}, max-content)` },
+            band.flat().map((port) => (port
+              ? socketButton(site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, view, port.role !== 'data' ? `mgmt role-${port.role}` : '')
+              : h('span', { class: 'x-gap' })))))));
+    const where = group.face ? ` · ${group.face}` : '';
     return h('div', { class: 'x-group' },
-      h('div', { class: 'x-group-label', text: describePortGroups({ portGroups: [group] }) }),
+      h('div', { class: 'x-group-label', text: describePortGroups({ portGroups: [group] }) + where }),
       panel ? [rowOf('front'), rowOf('rear')] : rowOf(null));
   });
+
+  const roles = [...new Set(ports.map((p) => p.role).filter((r) => r !== 'data'))];
 
   return h(
     'section',
@@ -128,6 +140,7 @@ function card(site, config, device, view) {
         ? h('button', { type: 'button', class: 'icon-button small', text: '×', 'aria-label': `Take ${device.name} off the screen`, title: 'Take off the screen', onclick: () => actions.hide(device.id) })
         : null),
     groups,
+    roles.length ? h('div', { class: 'x-legend' }, roles.map((r) => h('span', null, h('i', { class: `x-key role-${r}` }), ROLE_NAMES[r] || r))) : null,
     h('div', { class: 'x-group' },
       h('div', { class: 'x-ports' },
         socketButton(site, device, { device: device.id }, growsPorts(device) ? '+ New port' : ports.length ? 'No specific port' : 'Device (no ports defined)', view, `device-level${growsPorts(device) ? ' grows' : ''}`)))

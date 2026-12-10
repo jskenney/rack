@@ -323,6 +323,150 @@ body:not(.read-only) .x-card header {
   font-style: italic;
 }
 
+/* Ports with a special role keep one colour everywhere they are drawn. */
+.role-ipmi {
+  --role: #d99a00;
+}
+
+.role-mgmt {
+  --role: #2aa3a3;
+}
+
+.role-console {
+  --role: #8a63d2;
+}
+
+.role-uplink {
+  --role: #d4567a;
+}
+
+.x-socket[class*='role-'] {
+  border-color: var(--role);
+  background: color-mix(in srgb, var(--role) 22%, var(--surface));
+  box-shadow: inset 0 -3px 0 var(--role);
+}
+
+.x-bands {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.x-grid {
+  display: grid;
+  gap: 12px 4px;
+  justify-content: start;
+}
+
+.x-legend,
+.fp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.x-legend span,
+.fp-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.x-key {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--role);
+  background: color-mix(in srgb, var(--role) 45%, var(--surface));
+}
+
+/* ---- faceplate preview ---------------------------------------------------- */
+
+.faceplate {
+  margin: 8px 0 10px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.fp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
+}
+
+.fp + .fp {
+  margin-top: 8px;
+}
+
+.fp-face {
+  width: 38px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.fp-block {
+  display: grid;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.fp-port,
+.fp-gap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  font-size: 8.5px;
+  line-height: 1;
+  font-style: normal;
+}
+
+.fp-port {
+  border: 1px solid var(--device-border);
+  border-radius: 2px;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.fp-port.cabled {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+}
+
+.fp-port[class*='role-'] {
+  border-color: var(--role);
+  background: color-mix(in srgb, var(--role) 35%, var(--surface));
+  color: var(--text);
+}
+
+.fp-port[class*='role-'].cabled {
+  background: var(--role);
+  color: #fff;
+}
+
+.layout-row {
+  margin-top: -2px;
+  margin-bottom: 8px;
+}
+
+.layout-row .hint {
+  margin: 0;
+  flex: none;
+  width: 44px;
+  font-size: 12px;
+}
+
 .x-socket.device-level {
   min-width: 150px;
   text-align: right;
@@ -1372,11 +1516,12 @@ details.inspector-section details.inspector-section {
 
 .port-grid {
   display: grid;
-  grid-template-columns: 1fr 1.4fr 1.6fr 0.9fr;
+  grid-template-columns: 0.9fr 1.2fr 1.4fr 1.5fr 0.8fr;
   gap: 3px 4px;
 }
 
-.port-grid input {
+.port-grid input,
+.port-grid select {
   padding: 2px 5px;
   font-size: 12.5px;
 }
@@ -1838,4 +1983,25 @@ details.inspector-section details.inspector-section {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+}
+
+/* Ports drawn on a device at high zoom. */
+.device-ports .port {
+  fill: var(--device);
+  stroke: var(--device-border);
+  stroke-width: 0.8;
+}
+
+.device-ports .port.cabled {
+  fill: var(--text);
+  stroke: var(--text);
+}
+
+.device-ports .port[class*='role-'] {
+  stroke: var(--role);
+  fill: color-mix(in srgb, var(--role) 30%, var(--device));
+}
+
+.device-ports .port[class*='role-'].cabled {
+  fill: var(--role);
 }
