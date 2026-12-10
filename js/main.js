@@ -134,7 +134,7 @@ function persistNow() {
   if (loadedByAddress && !state.dirty && published && (state.site.revision ?? 0) <= published.info.revision) return clearWorking();
   if (!saveWorking(state) && !storageWarned) {
     storageWarned = true;
-    showMessage('This browser could not save your working copy. Download the layout to keep your changes.', 'warning');
+    showMessage('This browser could not save your working copy. Save the layout as JSON to keep your changes.', 'warning');
   }
 }
 const persistSoon = () => {
@@ -162,7 +162,7 @@ async function okToReplace(incoming) {
   if (source === null || (!dirty && site.racks.length + site.devices.length === 0)) return true;
   return confirmAction(
     `Replace the current layout with ${incoming}?`,
-    dirty ? 'The current layout has changes that have not been downloaded. They will be lost.' : '',
+    dirty ? 'The current layout has changes that have not been saved to a file. They will be lost.' : '',
     'Replace',
     [`Current: ${source} — ${plural(site.racks.length, 'rack')}, ${plural(site.devices.length, 'device')}`]
   );
@@ -213,7 +213,7 @@ async function chooseStartingLayout() {
   const usePublished = () => published && adoptSite(JSON.parse(published.json), publishedName);
   const useWork = () => store.setSite(work.site, work.source || 'Working copy', { dirty: work.dirty, base: work.base ?? null });
   const localActions = [
-    { label: 'Download', run: download },
+    { label: 'Save JSON', run: download },
     { label: 'Discard', run: confirmDiscard },
   ];
 
@@ -244,7 +244,7 @@ async function chooseStartingLayout() {
   if (work.dirty) {
     useWork();
     return showMessage(
-      published ? 'You have local changes not in the published layout.' : 'You have local changes that have not been downloaded.',
+      published ? 'You have local changes not in the published layout.' : 'You have local changes that have not been saved to a file.',
       'warning',
       { actions: localActions }
     );
@@ -597,6 +597,9 @@ function render(state) {
   el.undo.disabled = !state.canUndo;
   el.redo.disabled = !state.canRedo;
   el.download.disabled = !hasLayout;
+  // With a layout on screen the button is put away to keep the bar short; a
+  // file dropped on the page still opens, and the empty page has its own button.
+  $('open-button').hidden = hasLayout;
   el.empty.hidden = hasLayout;
   el.racks.hidden = !hasLayout || !inRacks;
   el.schedule.hidden = !hasLayout || state.view !== 'cables';
@@ -605,7 +608,6 @@ function render(state) {
   el.viewRacks.setAttribute('aria-pressed', String(inRacks));
   el.viewCables.setAttribute('aria-pressed', String(state.view === 'cables'));
   el.viewExplorer.setAttribute('aria-pressed', String(inExplorer));
-  el.viewCables.textContent = `Cables (${site.cables.length})`;
   el.cableMode.hidden = !hasLayout || !inRacks || site.cables.length === 0;
   for (const button of el.cableMode.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === state.cableMode));

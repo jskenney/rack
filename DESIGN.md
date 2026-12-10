@@ -59,7 +59,7 @@ A static site cannot write to its own server, so there are three levels of
 
 1. **Working copy (automatic).** Every change is written to the browser's
    `localStorage`, keyed by page URL. Closing the tab loses nothing.
-2. **Download.** *Download JSON* saves the current layout as a file. To publish
+2. **Save.** *Save JSON* saves the current layout as a file. To publish
    it, the maintainer replaces `site.json` on the web host.
 3. **Upload.** *Open JSON*, or dragging a `.json` file anywhere onto the page,
    replaces the current layout after a confirmation that shows what will be
@@ -71,7 +71,7 @@ from.
 
 - No working copy, or working copy has no unsaved edits → load `site.json`.
 - Working copy has unsaved edits → load the working copy and show a banner:
-  *"You have local changes not in the published layout — Download / Discard"*.
+  *"You have local changes not in the published layout — Save JSON / Discard"*.
 - Working copy has unsaved edits **and** `site.json` has since moved to a newer
   revision → show both, with dates, and make the user choose. Nothing is
   merged automatically.

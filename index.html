@@ -10,10 +10,9 @@
 <body>
   <header class="app-header">
     <button id="toggle-inventory" class="icon-button" type="button" aria-controls="inventory" hidden>☰</button>
-    <h1 id="title">Rack</h1>
+    <h1 id="title" class="visually-hidden">Rack</h1>
     <input id="site-name" class="site-name" type="text" placeholder="Untitled layout" aria-label="Layout name" autocomplete="off" hidden>
     <span id="source" class="source"></span>
-    <span id="save-state" class="save-state" hidden></span>
     <span id="views" class="button-group segmented" role="group" aria-label="View" hidden>
       <button id="view-racks" type="button" aria-pressed="true">Racks</button>
       <button id="view-cables" type="button" aria-pressed="false">Cables</button>
@@ -31,8 +30,8 @@
       <ul id="search-results" class="search-results" hidden></ul>
     </div>
     <span class="edit-only button-group">
-      <button id="undo" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
-      <button id="redo" type="button" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+      <button id="undo" type="button" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+      <button id="redo" type="button" class="icon-button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
       <button id="add-rack" type="button">Add rack</button>
     </span>
     <div class="zoom" role="group" aria-label="Zoom">
@@ -40,8 +39,8 @@
       <span id="zoom-level">100%</span>
       <button id="zoom-in" type="button" class="icon-button" aria-label="Zoom in">+</button>
     </div>
-    <button id="open-button" type="button">Open JSON</button>
-    <button id="download" type="button" class="primary" disabled>Download JSON</button>
+    <button id="open-button" type="button" title="Open a layout file. A file can also be dropped anywhere on the page.">Open JSON</button>
+    <button id="download" type="button" class="primary" title="Save this layout as a JSON file" disabled>Save JSON</button>
     <input id="file-input" type="file" accept=".json,application/json" hidden>
   </header>
 
@@ -50,6 +49,8 @@
   <main class="workspace">
     <aside id="inventory" class="side-panel" aria-label="Inventory" hidden></aside>
 
+    <div class="canvas-wrap">
+    <span id="save-state" class="save-state" role="status" hidden></span>
     <div class="canvas">
       <div id="empty" class="empty" hidden>
         <h2>No layout loaded</h2>
@@ -63,6 +64,7 @@
       <div id="racks" class="racks" hidden></div>
       <div id="schedule" class="schedule-view" hidden></div>
       <div id="explorer" class="explorer" hidden></div>
+    </div>
     </div>
 
     <aside id="inspector" class="side-panel inspector" aria-label="Details" hidden></aside>

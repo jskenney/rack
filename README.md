@@ -43,7 +43,7 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   export.
 - Press `/` to search by name, serial, IP, model, tag, status or anything else
   recorded; devices that do not match are dimmed.
-- Changes are kept in your browser automatically. **Download JSON** saves the
+- Changes are kept in your browser automatically. **Save JSON** saves the
   layout as a file.
 - To publish a layout, place the downloaded file next to `index.html` as
   `site.json`; it then loads for everyone who opens the page.

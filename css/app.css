@@ -611,7 +611,30 @@ button.primary {
   background: var(--surface-2);
 }
 
+.canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Floats over the top right corner of the working area. */
 .save-state {
+  position: absolute;
+  z-index: 20;
+  top: 6px;
+  right: 22px;
+  background: var(--surface);
+  pointer-events: none;
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 10px;
@@ -1504,4 +1527,10 @@ details.inspector-section details.inspector-section {
   border-style: solid;
   border-radius: 8px;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+
+/* Leave the top right corner of these views clear for the save state. */
+.x-bar,
+.schedule-bar {
+  margin-top: 22px;
 }
