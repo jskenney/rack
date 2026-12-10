@@ -1016,6 +1016,7 @@ function rackForm(rack, site, config, actions) {
       'div',
       { class: 'form-actions' },
       h('button', { type: 'button', text: 'Save as SVG', title: 'Save a picture of this rack as it is shown', onclick: () => actions.saveRackSvg(rack.id) }),
+      h('button', { type: 'button', text: 'Labels', title: 'Print a label for every device in this rack', onclick: () => actions.rackLabels(rack.id) }),
       h('button', { type: 'button', text: 'Duplicate rack', title: 'A second rack with copies of these devices at the same positions, and the cables among them', onclick: () => actions.duplicateRack(rack.id) }),
       h('button', { type: 'button', class: 'danger', text: 'Delete rack', onclick: async () => {
         const ok = count === 0 || await confirmAction(

@@ -257,6 +257,12 @@
     "slackM": 0.5
   },
   "warrantyWarnDays": 60,
+  "labelFields": [
+    "name",
+    "location",
+    "serial",
+    "assetTag"
+  ],
   "historyLimit": 200,
   "rollbackDepth": 20,
   "links": [

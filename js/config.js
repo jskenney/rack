@@ -71,6 +71,8 @@ export const DEFAULTS = Object.freeze({
   // Warn under Issues this many days before a warranty ends (0: never warn).
   warrantyWarnDays: 60,
   // How many saves the layout's change history keeps (0 turns history off).
+  // What a device label shows unless the user ticks otherwise (see LABEL_FIELDS in js/ui/labels.js).
+  labelFields: ['name', 'location', 'serial', 'assetTag'],
   historyLimit: 200,
   // How many of the newest saves can be undone from the History dialog (0 = none).
   rollbackDepth: 20,

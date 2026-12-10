@@ -19,7 +19,9 @@ import { GENERICS } from './model/generics.js';
 import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
 import { emptySite, findIssues, parseSite } from './model/schema.js';
 import { parseQuery, searchDevices } from './model/search.js';
-import { cableLabels, deviceLabels, showLabels } from './ui/labels.js';
+import { LABEL_FIELDS, cableLabels, deviceLabels, showLabels } from './ui/labels.js';
+import { powerReport, powerReportCsv, rackReport, rackReportCsv, rackTotals } from './model/report.js';
+import { showReports } from './ui/report.js';
 import { addressCsv, renderNetworkView } from './ui/network.js';
 import { traceCable } from './model/trace.js';
 import { createStore } from './store.js';
@@ -313,6 +315,59 @@ async function restoreTo(index) {
   if (done === false || problem) return showMessage(`The layout could not be restored: ${problem ?? 'nothing changed'}`);
   store.select(null);
   showMessage('Restored. Save to keep it, or Undo to go back.', 'info', { timeout: 6000 });
+}
+
+// Which fields device labels show: the user's last choice in this browser, else the site's default.
+const LABEL_FIELDS_KEY = 'rack:ui:labelFields';
+function labelFields() {
+  const known = new Set(LABEL_FIELDS.map((f) => f.id));
+  let stored = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(LABEL_FIELDS_KEY) || 'null');
+  } catch {
+    // Unreadable: fall back to the site's default.
+  }
+  const list = Array.isArray(stored) ? stored : store.state.config.labelFields;
+  return (Array.isArray(list) ? list : []).filter((id) => known.has(id));
+}
+function setLabelFields(list) {
+  try {
+    localStorage.setItem(LABEL_FIELDS_KEY, JSON.stringify(list));
+  } catch {
+    // Not remembered; the labels on screen are still right.
+  }
+}
+
+/** Labels for the devices in view: the search matches, else the racks shown, else everything. */
+function labelsForView() {
+  const { site, scope } = store.state;
+  const matches = el.search.value.trim() ? new Set(lastMatches.map((d) => d.id)) : null;
+  let devices = site.devices.filter((d) => d.kind !== 'blank');
+  if (matches) devices = devices.filter((d) => matches.has(d.id));
+  else if (scope?.racks) devices = devices.filter((d) => scope.racks.includes(carrierOf(site, d)?.rack));
+  if (!devices.length) return warn('There are no devices to label.');
+  const order = new Map(site.racks.map((r, i) => [r.id, i]));
+  const at = (d) => carrierOf(site, d);
+  devices.sort((a, b) => (order.get(at(a)?.rack) ?? 1e9) - (order.get(at(b)?.rack) ?? 1e9) || (at(b)?.u ?? 0) - (at(a)?.u ?? 0) || (a.bay ?? 0) - (b.bay ?? 0));
+  actions.deviceLabels(devices.map((d) => d.id));
+}
+
+function openReports() {
+  const { site, config } = store.state;
+  const racks = rackReport(site, config);
+  const power = powerReport(site);
+  const go = (selection) => {
+    dialog.close();
+    store.set({ view: 'racks', scope: null });
+    store.select(selection);
+  };
+  const dialog = showReports({
+    name: site.name || 'Rack layout', racks, totals: rackTotals(racks), power,
+    onPickRack: (id) => go({ type: 'rack', id }),
+    onPickDevice: (id) => go({ type: 'device', id }),
+    onExportRacks: () => downloadCsv(rackReportCsv(racks), 'rack-capacity.csv'),
+    onExportPower: () => downloadCsv(powerReportCsv(power), 'power-capacity.csv'),
+  });
 }
 
 /** What a save adds to the layout: the next revision, the time, and a history entry for what changed. */
@@ -960,7 +1015,20 @@ const actions = {
   cut: (ids) => cutSelection(ids),
   deviceLabels(ids) {
     const { site } = store.state;
-    showLabels({ title: 'Device labels', labels: deviceLabels(site, ids.map((id) => site.devices.find((d) => d.id === id)).filter(Boolean)) });
+    const devices = ids.map((id) => site.devices.find((d) => d.id === id)).filter(Boolean);
+    const chosen = labelFields();
+    showLabels({
+      title: 'Device labels',
+      labels: deviceLabels(site, devices, chosen),
+      fields: { all: LABEL_FIELDS, chosen, build: (list) => deviceLabels(site, devices, list), onChange: setLabelFields },
+    });
+  },
+  rackLabels(rackId) {
+    const { site } = store.state;
+    const inRack = site.devices.filter((d) => carrierOf(site, d)?.rack === rackId && d.kind !== 'blank')
+      .sort((a, b) => (carrierOf(site, b).u ?? 0) - (carrierOf(site, a).u ?? 0) || (a.bay ?? 0) - (b.bay ?? 0));
+    if (!inRack.length) return warn('That rack has no devices to label.');
+    actions.deviceLabels(inRack.map((d) => d.id));
   },
   duplicateRack(rackId) {
     let copy;
@@ -1293,6 +1361,8 @@ function wireControls() {
   });
   $('export-devices').addEventListener('click', () => downloadCsv(inventoryRows(store.state.site, store.state.config), 'devices.csv'));
   $('print').addEventListener('click', printPage);
+  $('labels').addEventListener('click', labelsForView);
+  $('reports').addEventListener('click', openReports);
   $('history').addEventListener('click', () => {
     const { site, pending, config } = store.state;
     showHistory({

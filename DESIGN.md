@@ -993,6 +993,36 @@ if the save added it.
   are added complete (serials and addresses kept) and the clipboard emptied.
   The layout they came from is not changed.
 
+### 5.22 Label fields and reports
+
+**Device labels.** The label dialog lists the fields a label can show (name,
+hostname, rack and position, IP, IPMI, serial, asset tag, tracking number,
+make and model, MAC, IPMI MAC, role, owner) with a tick box each.
+
+- Fields print in that fixed order; the first one a device has is the heading.
+  A field the device does not record is left out, and a value already printed
+  (a hostname equal to the name) is not repeated.
+- "IP address" is the first port with an address that is not IPMI, management,
+  console or power; "IPMI address" is the IPMI port, else a management port.
+- The choice is kept in the browser (`rack:ui:labelFields`); `labelFields` in
+  `config.json` is the default before the user has chosen.
+- Entry points: one device, a multi-selection, a rack, or the devices in view
+  (search matches, else the racks shown). Blanks are skipped.
+
+**Reports.** A dialog with two tables, each exportable as CSV, printed alone.
+
+- *Racks:* units, used, free, largest free gap, devices, power draw, power
+  capacity, headroom, heat, weight, weight limit, headroom, and a totals row.
+  Power capacity is the sum of `capacityW` of the rack's power sources that
+  are not fed by another source in the same rack. Draw is the recorded
+  `powerW` of everything in the rack; the report says how many devices have
+  none recorded.
+- *Power sources:* per PDU and UPS, outlets used, load (passed upstream as in
+  5.16), capacity, headroom, and how many connected devices record no draw.
+- 80% or more is marked amber, over 100% red. Unknown values show a dash.
+- Planned devices count as present. Dual feeds are not halved: with A and B
+  PDUs a rack's capacity is their sum, so read the per-source table for N+1.
+
 ## 6. Scale
 
 The target is hundreds of racks and thousands of devices in one file, while

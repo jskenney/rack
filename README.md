@@ -112,8 +112,19 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   Nothing moves until you paste, and nothing moves if they do not all fit.
   **Duplicate rack** in a rack's details copies a whole rack.
 - **Labels:** "Print labels" in the Cables view prints two labels per cable
-  listed, one for each end; "Label" on a device, or "Print labels" on a
-  multi-selection, prints device labels. Three sizes; text only.
+  listed, one for each end. Device labels come from **Labels** at the bottom
+  right (the devices shown, or matching the search), "Labels" in a rack's
+  details, "Label" on a device, or "Print labels" on a multi-selection. Tick
+  what each device label shows: name, hostname, rack and position, IP address,
+  IPMI address, serial number, asset tag, tracking number, make and model, MAC
+  addresses, role, owner. The choice is remembered in the browser;
+  `labelFields` in `config.json` sets the site's default. Three sizes; text
+  only.
+- **Reports** (bottom right) lists every rack with units used and free, the
+  largest free gap, power draw against the capacity of its PDUs, heat, and
+  weight against its limit, then every PDU and UPS with its load and
+  headroom. Each table saves as CSV, and **Print** prints the report alone.
+  Figures count only what is recorded; a dash means not recorded.
 - **Warranty:** a device whose warranty has ended, or ends within
   `warrantyWarnDays` (60; 0 turns it off), is listed under Issues.
 - **Networking lists** — the Cables view has four tabs:

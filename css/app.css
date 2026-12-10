@@ -2647,3 +2647,177 @@ details.inspector-section details.inspector-section {
 .button-group {
   align-items: center;
 }
+
+/* ---- label fields ---- */
+
+.label-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.label-fields legend {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.label-fields label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.label-fields .hint {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+
+/* ---- reports ---- */
+
+.report-dialog {
+  width: min(1240px, 96vw);
+}
+
+.report {
+  max-height: 68vh;
+  overflow: auto;
+}
+
+.report h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table th,
+.report-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.report-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.report-table .num {
+  text-align: right;
+}
+
+.report-table tfoot td {
+  font-weight: 600;
+  border-top: 2px solid var(--border);
+  border-bottom: 0;
+}
+
+.report-bar {
+  position: relative;
+  display: inline-block;
+  width: 84px;
+  height: 14px;
+  vertical-align: middle;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.report-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.report-bar.high > .report-bar-fill {
+  background: color-mix(in srgb, #d98a00 60%, transparent);
+}
+
+.report-bar.over > .report-bar-fill {
+  background: color-mix(in srgb, #c0392b 65%, transparent);
+}
+
+.report-bar-text {
+  position: relative;
+  display: block;
+  font-size: 10.5px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--text);
+}
+
+.report-over {
+  color: #c0392b;
+  font-weight: 600;
+}
+
+.report-none {
+  color: var(--muted);
+}
+
+#report-print {
+  display: none;
+}
+
+@media print {
+  body.printing-report > *:not(#report-print) {
+    display: none !important;
+  }
+
+  body.printing-report #report-print {
+    display: block;
+    color: #000;
+  }
+
+  #report-print .report {
+    max-height: none;
+    overflow: visible;
+  }
+
+  #report-print .report-table {
+    font-size: 8.5pt;
+  }
+
+  #report-print .report-table th {
+    position: static;
+    background: none;
+    color: #000;
+  }
+
+  #report-print .report-bar {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  #report-print .link {
+    color: #000;
+    text-decoration: none;
+  }
+}
+
+/* The wide dialogs: the base dialog's narrow limit does not apply. */
+.dialog.report-dialog {
+  width: min(1240px, 96vw);
+  max-width: none;
+}
+
+.dialog.label-dialog {
+  width: min(760px, 94vw);
+  max-width: none;
+}
