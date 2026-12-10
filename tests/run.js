@@ -7,7 +7,9 @@ import './api.test.js';
 import './detail.test.js';
 import './power.test.js';
 import './examples.test.js';
+import './history.test.js';
 import './import.test.js';
+import './links.test.js';
 import './rooms.test.js';
 import './source.test.js';
 

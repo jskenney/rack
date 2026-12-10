@@ -818,6 +818,36 @@ A separate draft of moves to existing devices is not modelled.
 revalidation and marks them "check again next time", so an updated site is
 picked up on the next load without versioned file names or a build step.
 
+### 5.14 Change history
+
+While a layout is edited the app remembers the first value of every room,
+rack, template, device and cable touched since the last save (kept with the
+working copy, so it survives a reload). On save, those are compared with the
+layout as it is, and the real differences are written in words as one entry:
+
+```json
+"history": [{ "at": "2026-12-10T21:45:43Z", "revision": 2, "by": "Kim",
+  "changes": [{ "text": "web-1: moved from rack A1 U5 to rack B1 U9", "ids": ["d1"] }] }]
+```
+
+- An edit that was undone, or something added and removed again, records nothing.
+- `ids` lets a device, rack or cable show its own history, and lets a line in
+  the History dialog jump to the item.
+- `by` is a name the user typed in this browser; it is not verified. A server
+  behind `api.save` knows who is logged on and may overwrite it.
+- At most `historyLimit` entries are kept (oldest dropped), 100 lines each.
+- Explorer arrangements are not recorded.
+
+### 5.15 Links out
+
+`config.links` is a list of `{label, url}` patterns. `{ipmi}` is the address
+of the device's IPMI (else management) port, `{ip}` its first address, plus
+`{hostname}`, `{fqdn}`, `{name}`, `{serial}`, `{assetTag}`. A pattern is shown
+on a device only when the device records every value it uses. A device may
+also carry its own `links`. Only `https:`, `http:` and `ssh:` addresses are
+offered; links open in a new tab with `noopener noreferrer`. The default is
+one pattern, IPMI at `https://{ipmi}/`.
+
 ## 6. Scale
 
 The target is hundreds of racks and thousands of devices in one file, while

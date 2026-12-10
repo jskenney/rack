@@ -22,11 +22,11 @@ export function loadWorking() {
 }
 
 /** @returns {boolean} false when the browser refused to store it */
-export function saveWorking({ site, source, dirty, base }) {
+export function saveWorking({ site, source, dirty, base, pending }) {
   try {
     localStorage.setItem(
       KEY,
-      JSON.stringify({ site, source, dirty, base, savedAt: new Date().toISOString() })
+      JSON.stringify({ site, source, dirty, base, pending, savedAt: new Date().toISOString() })
     );
     return true;
   } catch {

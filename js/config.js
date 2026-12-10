@@ -65,6 +65,12 @@ export const DEFAULTS = Object.freeze({
   powerConnectors: ['C13', 'C14', 'C19', 'C20', 'NEMA 5-15', 'NEMA L6-30'],
   cableColors: ['blue', 'red', 'green', 'yellow', 'orange', 'purple', 'black', 'white', 'grey'],
   customFields: [],
+  // How many saves the layout's change history keeps (0 turns history off).
+  historyLimit: 200,
+  // Links shown on a device. {ipmi} is the address of its IPMI port; also
+  // {ip} (first address), {hostname}, {fqdn}, {name}, {serial}, {assetTag}.
+  // A link appears only when the device records everything its address uses.
+  links: [{ label: 'IPMI', url: 'https://{ipmi}/' }],
   // Addresses for keeping the layout on a server. `load` returns the layout,
   // `save` takes it back by POST, `logon` is where to send someone who is not
   // logged on. Leave them empty to work with files only.

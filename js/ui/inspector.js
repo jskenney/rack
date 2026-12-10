@@ -2,6 +2,8 @@
 // site is read-only. Sections with nothing in them are left out
 // (DESIGN.md 5.5).
 
+import { historyFor } from '../model/history.js';
+import { deviceLinks, fillPattern, linkValues, safeUrl } from '../model/links.js';
 import { kindOf, statusOf } from '../config.js';
 import {
   applyTemplate, cablesOf, duplicateDevice, firstFit, highestUsedUnit, placeDevice,
@@ -683,6 +685,55 @@ function baysSection(device, site, actions, reject) {
   );
 }
 
+// ---- links out and history ----------------------------------------------
+
+/** Buttons that open the device's IPMI page and other links in a new tab. */
+function linkBar(device, config) {
+  const links = deviceLinks(device, config);
+  if (!links.length) return null;
+  return h('p', { class: 'link-bar' }, links.map((l) =>
+    h('a', { class: 'link-out', href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url, text: `${l.label} ↗` })));
+}
+
+function linksSection(device, edit, config) {
+  const own = device.links || [];
+  const patterns = (config.links || []).filter((l) => l && typeof l.url === 'string');
+  const values = linkValues(device);
+  const waiting = patterns.filter((l) => !fillPattern(l.url, values)).map((l) => l.label || l.url);
+  const setLink = (i, key) => (value) => edit((d) => setOrDelete(d.links[i], key, value));
+  return collapsible(
+    'links', 'Links', own.length > 0,
+    waiting.length
+      ? h('p', { class: 'hint', text: `${waiting.join(', ')}: appears once this device records what the link needs (for IPMI, an IP address on its IPMI port).` })
+      : null,
+    own.map((link, i) => h(
+      'div', { class: 'item-row' },
+      textInput(`links.${i}.label`, link.label, setLink(i, 'label'), { placeholder: 'Label', 'aria-label': 'Label', style: '--w:2' }),
+      textInput(`links.${i}.url`, link.url, setLink(i, 'url'), { placeholder: 'https://…', 'aria-label': 'Address', style: '--w:4' }),
+      h('button', { type: 'button', class: 'icon-button small', text: '×', 'aria-label': 'Remove link', title: 'Remove',
+        onclick: () => edit((d) => { d.links.splice(i, 1); if (!d.links.length) delete d.links; }) })
+    )),
+    own.some((l) => l.url && !safeUrl(l.url)) ? h('p', { class: 'hint', text: 'A link is shown only when its address starts with https://, http:// or ssh://.' }) : null,
+    h('button', { type: 'button', class: 'small', text: 'Add link', onclick: () => edit((d) => { (d.links ??= []).push({}); }) })
+  );
+}
+
+const shortDate = (iso) => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? String(iso ?? '') : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+};
+
+/** Saved changes that mention this item. */
+function historySection(site, id) {
+  const lines = historyFor(site, id);
+  if (!lines.length) return null;
+  return h('details', { class: 'inspector-section' },
+    h('summary', null, h('h3', { text: `History (${lines.length})` })),
+    h('ul', { class: 'history-lines' }, lines.slice(0, 50).map((l) =>
+      h('li', null, h('span', { class: 'history-when', text: `${shortDate(l.at)}${l.by ? ` · ${l.by}` : ''}` }), h('span', { text: l.text })))),
+    lines.length > 50 ? h('p', { class: 'hint', text: `${lines.length - 50} older changes are in History at the bottom of the page.` }) : null);
+}
+
 function deviceForm(device, site, config, actions) {
   const { change, warn } = actions;
   const rack = site.racks.find((r) => r.id === device.rack);
@@ -793,7 +844,8 @@ function deviceForm(device, site, config, actions) {
       host || (!isChassis(device) && ['pdu', 'switch', 'patch-panel', 'blank'].includes(device.kind)) ? null : baysSection(device, site, actions, reject),
       assetSection(device, edit, false),
       hardwareSection(device, edit, config, false),
-      portsSection(device, edit, { site, config, actions, isTemplate: false })
+      portsSection(device, edit, { site, config, actions, isTemplate: false }),
+      linksSection(device, edit, config)
     ),
     h('div', { class: 'form' }, connectionsSection(device, site, config, actions, true)),
   ];
@@ -921,9 +973,11 @@ export function renderInspector(container, { site, config, selected, editable, a
     body = [
       h('h2', { class: 'inspector-title', text: device.name }),
       h('p', { class: 'inspector-subtitle', text: locationText(site, device) }),
+      linkBar(device, config),
       editable
         ? deviceForm(device, site, config, actions)
         : [summarySections(device, site, config), detailSections(device, site, config, actions)],
+      historySection(site, device.id),
     ];
   } else if (cable) {
     const run = traceCable(site, cable);

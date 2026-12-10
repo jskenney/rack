@@ -2306,3 +2306,80 @@ details.inspector-section details.inspector-section {
 .hide-planned .device.planned {
   display: none;
 }
+
+/* ---- links out and change history ---- */
+
+.link-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.link-out {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.link-out:hover {
+  border-color: var(--accent);
+}
+
+.history-dialog {
+  width: min(720px, 92vw);
+}
+
+.history-author {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.history-list {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.history-entry h3 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.history-entry.pending h3 {
+  color: var(--accent);
+}
+
+.history-entry ul,
+.history-lines {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.history-entry button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-entry button.link:hover {
+  text-decoration: underline;
+}
+
+.history-lines .history-when {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}

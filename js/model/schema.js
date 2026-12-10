@@ -47,6 +47,7 @@ export function parseSite(data) {
   for (const key of COLLECTIONS) {
     if (data[key] !== undefined && !Array.isArray(data[key])) errors.push(`"${key}" must be a list.`);
   }
+  if (data.history !== undefined && !Array.isArray(data.history)) errors.push('"history" must be a list.');
   if (errors.length) return { ok: false, errors };
 
   const site = data;

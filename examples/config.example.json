@@ -251,6 +251,13 @@
     "grey"
   ],
   "customFields": [],
+  "historyLimit": 200,
+  "links": [
+    {
+      "label": "IPMI",
+      "url": "https://{ipmi}/"
+    }
+  ],
   "api": {
     "load": "",
     "save": "",

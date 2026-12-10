@@ -65,6 +65,18 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
 - Devices with status **Planned** are drawn as dashed outlines. **Hide
   planned** at the bottom right shows the layout as installed; **Mark as
   installed** is in the device's details.
+- **History** (bottom right) lists what changed, save by save: devices added,
+  removed, moved and edited, cables, racks. Each save adds one entry to the
+  layout JSON; edits you undo leave no trace. A device's details show the
+  entries that mention it. You can give a name to record with your saves; it
+  is typed, not verified. `historyLimit` in `config.json` sets how many saves
+  are kept (default 200; 0 turns history off).
+- **Links** on a device open in a new tab. An **IPMI** link appears once the
+  device's IPMI port has an IP address. Add site-wide links with `links` in
+  `config.json`, for example
+  `{ "label": "Graphs", "url": "https://mon.example/host/{hostname}" }`
+  (`{ipmi}`, `{ip}`, `{hostname}`, `{fqdn}`, `{name}`, `{serial}`,
+  `{assetTag}`), and one-off links in a device's **Links** section.
 - **Print** and **Devices CSV** are at the bottom right; **Save as SVG** is in
   a rack's details. The **Issues** list at the bottom links to each problem.
 - Press `/` to search by name, serial, IP, model, tag, status or anything else

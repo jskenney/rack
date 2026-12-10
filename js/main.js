@@ -32,6 +32,8 @@ import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from '
 import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
 import { importDevices, parseCsv } from './model/import.js';
+import { describeChanges, withHistoryEntry } from './model/history.js';
+import { showHistory } from './ui/history.js';
 import { moveRack, placeRack, rowList } from './model/rooms.js';
 import { carrierOf, locationText } from './model/chassis.js';
 import { layerOf } from './model/power.js';
@@ -238,7 +240,7 @@ async function download(choose = false) {
   // With a server behind the page, Save sends the layout there; Shift+click still saves a file.
   if (api && !choose) return saveToServer();
   if (api) choose = false;
-  const stamp = { revision: (Number.isInteger(site.revision) ? site.revision : 0) + 1, modified: new Date().toISOString() };
+  const stamp = saveStamp(site);
   const saved = () => {
     Object.assign(site, stamp);
     store.markSaved();
@@ -268,13 +270,31 @@ function goToLogon() {
   location.assign(url);
 }
 
+/** What a save adds to the layout: the next revision, the time, and a history entry for what changed. */
+function saveStamp(site) {
+  const stamp = { revision: (Number.isInteger(site.revision) ? site.revision : 0) + 1, modified: new Date().toISOString() };
+  const history = withHistoryEntry(site, store.state.pending, {
+    at: stamp.modified, revision: stamp.revision, by: authorName(), limit: store.state.config.historyLimit,
+  });
+  if (history.length) stamp.history = history;
+  return stamp;
+}
+
+const AUTHOR_KEY = 'rack:ui:author';
+function authorName() {
+  try { return localStorage.getItem(AUTHOR_KEY) || ''; } catch { return ''; }
+}
+function setAuthorName(name) {
+  try { name ? localStorage.setItem(AUTHOR_KEY, name) : localStorage.removeItem(AUTHOR_KEY); } catch { /* not kept */ }
+}
+
 let saving = false;
 
 /** Send the layout to the server's save address (config.json "api.save"). */
 async function saveToServer() {
   if (saving) return;
   const { site } = store.state;
-  const stamp = { revision: (Number.isInteger(site.revision) ? site.revision : 0) + 1, modified: new Date().toISOString() };
+  const stamp = saveStamp(site);
   const sent = { ...site, ...stamp };
   saving = true;
   el.download.disabled = true;
@@ -324,7 +344,7 @@ async function chooseStartingLayout() {
   const stored = loadWorking();
   const work = stored && parseSite(stored.site).ok ? stored : null;
   const usePublished = () => published && adoptSite(JSON.parse(published.json), publishedName);
-  const useWork = () => store.setSite(work.site, work.source || 'Working copy', { dirty: work.dirty, base: work.base ?? null });
+  const useWork = () => store.setSite(work.site, work.source || 'Working copy', { dirty: work.dirty, base: work.base ?? null, pending: work.pending ?? null });
   const localActions = [
     { label: api ? 'Save' : 'Save JSON', run: () => download() },
     { label: 'Discard', run: confirmDiscard },
@@ -1052,6 +1072,23 @@ function wireControls() {
   });
   $('export-devices').addEventListener('click', () => downloadCsv(inventoryRows(store.state.site, store.state.config), 'devices.csv'));
   $('print').addEventListener('click', printPage);
+  $('history').addEventListener('click', () => {
+    const { site, pending, config } = store.state;
+    showHistory({
+      history: Array.isArray(site.history) ? site.history : [],
+      pending: describeChanges(site, pending),
+      author: authorName(),
+      editable: !config.readOnly,
+      saveLabel: api ? 'Save' : 'Save JSON',
+      onAuthor: setAuthorName,
+      onPick: (id) => {
+        const type = site.devices.some((d) => d.id === id) ? 'device' : site.racks.some((r) => r.id === id) ? 'rack' : site.cables.some((c) => c.id === id) ? 'cable' : null;
+        if (!type) return showMessage('That item is no longer in the layout.', 'info', { timeout: 4000 });
+        if (type !== 'cable') store.set({ view: 'racks', scope: null });
+        store.select({ type, id });
+      },
+    });
+  });
   $('import-devices').addEventListener('click', () => $('csv-input').click());
   $('csv-input').addEventListener('change', (e) => {
     if (e.target.files[0]) importCsvFile(e.target.files[0]);

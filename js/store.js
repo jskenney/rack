@@ -1,6 +1,7 @@
 // In-memory application state: the layout, selection, undo history and
 // whether there are changes that have not been downloaded.
 
+import { emptyPending, trackChanges } from './model/history.js';
 import { emptySite } from './model/schema.js';
 
 const HISTORY_LIMIT = 100;
@@ -20,6 +21,7 @@ export function createStore(config, { persist = () => {} } = {}) {
     source: null, // human-readable origin of the layout, or null when empty
     base: null, // {revision, modified} of the published layout this derives from
     dirty: false, // changes not yet downloaded
+    pending: emptyPending(), // first values of everything edited since the last save, for the change history
     selected: null, // { type: 'device' | 'rack' | 'template', id }
     query: '', // search text
     view: 'racks', // 'floor' | 'racks' | 'cables' | 'explorer'
@@ -55,6 +57,7 @@ export function createStore(config, { persist = () => {} } = {}) {
     if (!from.length) return;
     to.push(state.site);
     state.site = from.pop();
+    trackChanges(state.pending, to[to.length - 1], state.site);
     state.dirty = true;
     dropStaleSelection();
     notify();
@@ -68,7 +71,8 @@ export function createStore(config, { persist = () => {} } = {}) {
       return () => listeners.delete(fn);
     },
     /** Replace the whole layout. Clears undo history. */
-    setSite(site, source, { dirty = false, base = null } = {}) {
+    setSite(site, source, { dirty = false, base = null, pending = null } = {}) {
+      state.pending = pending || emptyPending();
       state.site = site;
       state.source = source;
       state.base = base;
@@ -91,6 +95,7 @@ export function createStore(config, { persist = () => {} } = {}) {
         notify();
         return false;
       }
+      trackChanges(state.pending, before, state.site);
       undoStack.push(before);
       if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
       redoStack.length = 0;
@@ -106,6 +111,7 @@ export function createStore(config, { persist = () => {} } = {}) {
     /** Record that the current layout has been written to a file. */
     markSaved() {
       state.dirty = false;
+      state.pending = emptyPending();
       notify();
       persist(state);
     },
