@@ -4,6 +4,7 @@
 // so any property this version does not know about survives a round trip.
 
 import { cableAt, endLabel, mismatch, portOf } from './cables.js';
+import { powerIssues } from './power.js';
 import { devicesOverlap, deviceHeight, isRacked, rackHeight } from './placement.js';
 
 export const SCHEMA_VERSION = 1;
@@ -180,5 +181,6 @@ export function findIssues(site, config) {
     if (warning) issues.push({ message: `${name}: ${warning} (${endLabel(site, cable.a)} to ${endLabel(site, cable.b)}).`, cable: cable.id });
   });
 
+  issues.push(...powerIssues(site));
   return issues;
 }

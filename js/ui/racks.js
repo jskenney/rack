@@ -4,6 +4,7 @@ import { kindOf, statusOf } from '../config.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
 import { bayCols, bayRows, carrierOf, isChassis } from '../model/chassis.js';
 import { portBlocks } from '../model/ports.js';
+import { formatWatts, rackWatts } from '../model/power.js';
 import { rackGroups, sortedRacks } from '../model/rooms.js';
 import { h, s } from './dom.js';
 
@@ -64,7 +65,7 @@ function drawPorts(device, height, { face, cabled, right }) {
   for (const grid of blocks) {
     grid.forEach((row, r) => row.forEach((port, c) => {
       if (!port) return;
-      const special = port.role !== 'data';
+      const special = port.role !== 'data' && port.role !== 'power';
       group.append(s('rect', {
         x: x + c * CELL, y: top + r * CELL, width: CELL - 2, height: CELL - 2, rx: 1,
         class: `port${cabled.has(`${device.id}|${port.id}`) ? ' cabled' : ''}${special ? ` role-${port.role}` : ''}`,
@@ -251,6 +252,7 @@ function drawRack(rack, devices, ctx) {
   else ctx.lazy.watch(svg, fill);
 
   const used = devices.reduce((n, d) => n + deviceHeight(d), 0);
+  const watts = rackWatts(ctx.site, rack.id);
   return h(
     'section',
     { class: `rack${ctx.selectedRackId === rack.id ? ' selected' : ''}` },
@@ -271,7 +273,7 @@ function drawRack(rack, devices, ctx) {
           },
         })
       ),
-      h('span', { class: 'rack-meta', text: `${used} of ${units}U used` })
+      h('span', { class: 'rack-meta', text: `${used} of ${units}U used${watts ? ` · ${formatWatts(watts)}` : ''}`, title: watts ? 'Space used, and the recorded power draw of everything in this rack' : null })
     ),
     svg
   );

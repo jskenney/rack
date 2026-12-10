@@ -81,6 +81,11 @@
     <span id="counts"></span>
     <span id="legend" class="legend"></span>
     <span class="spacer"></span>
+    <span id="layer-mode" class="button-group segmented" role="group" aria-label="Cabling shown" hidden>
+      <span class="group-label">Cabling</span>
+      <button type="button" data-layer="network" aria-pressed="true" title="Show and edit network ports and cables">Network</button>
+      <button type="button" data-layer="power" aria-pressed="false" title="Show and edit power inlets, outlets and power cables">Power</button>
+    </span>
     <span id="outputs" class="outputs" hidden>
       <button id="export-devices" type="button" class="small" title="Save the device inventory as a CSV file">Devices CSV</button>
       <button id="print" type="button" class="small" title="Print what is shown, or save it as a PDF">Print</button>

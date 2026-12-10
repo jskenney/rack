@@ -76,7 +76,7 @@ export function connectorsCompatible(config, a, b) {
 
 /** A warning if the two ends have connectors that do not normally mate, else null. */
 export function mismatch(site, config, cable) {
-  if (cable.breakout) return null; // the two ends of a breakout differ by design
+  if (cable.breakout || cable.power) return null; // these differ at each end by design
   const a = portOf(site, cable.a);
   const b = portOf(site, cable.b);
   if (!a || !b || connectorsCompatible(config, a.connector, b.connector)) return null;
@@ -115,6 +115,8 @@ export function addCable(site, a, b, props = {}) {
   const error = cableProblem(site, ends[0], ends[1], breakout ? { breakout } : undefined);
   if (error) return { error };
   const cable = { id: newId('c'), a: ends[0], b: ends[1] };
+  // A cable in a power inlet or outlet is a power cable.
+  if (ends.some((end) => portOf(site, end)?.role === 'power')) cable.power = true;
   for (const [key, value] of Object.entries(props)) if (value != null && value !== '') cable[key] = value;
   site.cables.push(cable);
   return { cable };
@@ -220,7 +222,8 @@ export function pickSocket(site, config, device, kind = {}, exclude = null) {
  * patch panels have a fixed set of ports that is defined up front; anything
  * else gains a port the first time each cable is plugged in.
  */
-export const growsPorts = (device) => Boolean(device) && device.kind !== 'switch' && !isPassThrough(device);
+export const growsPorts = (device, power = false) =>
+  Boolean(device) && (power ? device.kind !== 'pdu' : device.kind !== 'switch' && !isPassThrough(device));
 
 /**
  * Turn a cable end without a port into a new port on its device, where the
@@ -231,7 +234,8 @@ export const growsPorts = (device) => Boolean(device) && device.kind !== 'switch
 export function growEnd(site, end, other, kind = {}) {
   if (end.port) return end;
   const device = find(site.devices, end.device);
-  if (!growsPorts(device)) return end;
+  if (!growsPorts(device, kind.power)) return end;
+  if (kind.power) return { device: device.id, port: addPort(device, { role: 'power', connector: kind.connector }) };
   const like = kind.connector || kind.speed ? kind : (other && portOf(site, other)) || {};
   return { device: device.id, port: addPort(device, { speed: like.speed, connector: like.connector }) };
 }

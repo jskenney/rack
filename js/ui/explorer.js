@@ -77,10 +77,10 @@ export function arrange(cards, saved, width) {
   return out;
 }
 
-function socketButton(site, device, end, label, { onScreen, lit }, extraClass = '') {
+function socketButton(site, device, end, label, { onScreen, lit, power }, extraClass = '') {
   const cable = cableAt(site, end);
   let state = 'free';
-  let title = !end.port && growsPorts(device) ? `Drop a cable here to add a port to ${device.name}` : `${endLabel(site, end)} — free`;
+  let title = !end.port && growsPorts(device, power) ? `Drop a cable here to add a port to ${device.name}` : `${endLabel(site, end)} — free`;
   if (cable) {
     const other = sameSocket(site, cable.a, end) ? cable.b : cable.a;
     state = onScreen.has(other.device) ? 'taken' : 'elsewhere';
@@ -111,7 +111,7 @@ function card(site, config, device, view) {
         h('div', { class: 'x-bands' }, bands.map((band) =>
           h('div', { class: 'x-grid', style: `grid-template-columns:repeat(${band[0].length}, max-content)` },
             band.flat().map((port) => (port
-              ? socketButton(site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, view, port.role !== 'data' ? `mgmt role-${port.role}` : '')
+              ? socketButton(site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, view, port.role !== 'data' && port.role !== 'power' ? `mgmt role-${port.role}` : '')
               : h('span', { class: 'x-gap' })))))));
     const where = group.face ? ` · ${group.face}` : '';
     return h('div', { class: 'x-group' },
@@ -119,7 +119,7 @@ function card(site, config, device, view) {
       panel ? [rowOf('front'), rowOf('rear')] : rowOf(null));
   });
 
-  const roles = [...new Set(ports.map((p) => p.role).filter((r) => r !== 'data'))];
+  const roles = [...new Set(ports.map((p) => p.role).filter((r) => r !== 'data' && r !== 'power'))];
 
   return h(
     'section',
@@ -139,7 +139,7 @@ function card(site, config, device, view) {
     roles.length ? h('div', { class: 'x-legend' }, roles.map((r) => h('span', null, h('i', { class: `x-key role-${r}` }), ROLE_NAMES[r] || r))) : null,
     h('div', { class: 'x-group' },
       h('div', { class: 'x-ports' },
-        socketButton(site, device, { device: device.id }, growsPorts(device) ? '+ New port' : ports.length ? 'No specific port' : 'Device (no ports defined)', view, `device-level${growsPorts(device) ? ' grows' : ''}`)))
+        socketButton(site, device, { device: device.id }, growsPorts(device, view.power) ? (view.power ? '+ New inlet' : '+ New port') : ports.length ? 'No specific port' : 'Device (no ports defined)', view, `device-level${growsPorts(device) ? ' grows' : ''}`)))
   );
 }
 
@@ -406,9 +406,10 @@ function updateResults(parts) {
  *          actions: {focus, show, hide, select, moveEnd, addCable, saveLayout, resetLayout, rerender}}} ctx
  */
 export function renderExplorer(container, ctx) {
-  const { site, config, explorer, selected, actions, editable } = ctx;
+  const { site, config, explorer, selected, actions, editable, power = false } = ctx;
   const parts = skeleton(container);
   const { canvas } = parts;
+  container.querySelector('.x-bar h2').textContent = power ? 'Power explorer' : 'Cabling explorer';
   const devices = explorerDevices(site, explorer);
   const focus = devices[0];
   const onScreen = new Set(devices.map((d) => d.id));
@@ -437,7 +438,9 @@ export function renderExplorer(container, ctx) {
   if (!focus) {
     parts.hint.textContent = '';
     canvas.removeAttribute('style');
-    canvas.replaceChildren(h('p', { class: 'hint x-empty', text: 'Choose a device to see everything it is cabled to, port by port. Search above, or double-click a device in the rack view.' }));
+    canvas.replaceChildren(h('p', { class: 'hint x-empty', text: power
+      ? 'Choose a device or PDU to see everything it shares power cables with, outlet by outlet. Search above, or double-click a device in the rack view.'
+      : 'Choose a device to see everything it is cabled to, port by port. Search above, or double-click a device in the rack view.' }));
     return;
   }
   parts.hint.textContent = editable
@@ -446,7 +449,7 @@ export function renderExplorer(container, ctx) {
 
   const connected = new Set(neighbours(site, focus.id).map((d) => d.id));
   const cards = devices.map((device) =>
-    card(site, config, device, { isFocus: device === focus, connected: connected.has(device.id), onScreen, lit, actions, editable }));
+    card(site, config, device, { isFocus: device === focus, connected: connected.has(device.id), onScreen, lit, actions, editable, power }));
   canvas.replaceChildren(
     ...cards,
     devices.length === 1 ? h('p', { class: 'hint x-empty x-below', text: `${focus.name} has no cables yet. Add another device to the screen, then drag from one port to another.` }) : ''

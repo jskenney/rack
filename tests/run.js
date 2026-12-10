@@ -4,6 +4,7 @@ import './edit.test.js';
 import './cables.test.js';
 import './chassis.test.js';
 import './detail.test.js';
+import './power.test.js';
 import './examples.test.js';
 import './rooms.test.js';
 import './source.test.js';

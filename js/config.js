@@ -57,6 +57,12 @@ export const DEFAULTS = Object.freeze({
     },
     { label: 'Other cable' },
   ],
+  // Offered in the palette instead of the above while the Power layer is shown.
+  powerCableKinds: [
+    { label: 'Power cable', type: 'C13–C14', color: 'black', power: true },
+    { label: 'Power cable (B feed)', type: 'C13–C14', color: 'red', power: true },
+  ],
+  powerConnectors: ['C13', 'C14', 'C19', 'C20', 'NEMA 5-15', 'NEMA L6-30'],
   cableColors: ['blue', 'red', 'green', 'yellow', 'orange', 'purple', 'black', 'white', 'grey'],
   customFields: [],
 });
@@ -94,6 +100,9 @@ export function mergeConfig(overrides) {
     config.cableKinds = usable;
   }
   const fans = (k) => !k.breakout || (Number.isInteger(k.breakout.count) && k.breakout.count > 1 && k.breakout.count <= 16);
+  config.powerCableKinds = (Array.isArray(config.powerCableKinds) ? config.powerCableKinds : [])
+    .filter((k) => k && typeof k === 'object' && typeof k.label === 'string')
+    .map((k) => ({ ...k, power: true }));
   if (!config.cableKinds.every(fans)) {
     warnings.push('config.json: a "breakout" in "cableKinds" needs a whole "count" from 2 to 16; those entries were ignored.');
     config.cableKinds = config.cableKinds.filter(fans);

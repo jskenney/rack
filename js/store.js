@@ -25,6 +25,7 @@ export function createStore(config, { persist = () => {} } = {}) {
     view: 'racks', // 'floor' | 'racks' | 'cables' | 'explorer'
     face: 'front', // which face of the racks is shown: 'front' | 'rear'
     scope: null, // limit the rack view to {row: id|null} or {rack: id}; null shows every rack
+    layer: 'network', // which cabling is shown and edited: 'network' | 'power'
     cableMode: 'selected', // which cables the rack view draws: 'all' | 'selected' | 'hidden'
     explorer: { focus: null, shown: [] }, // device the cabling explorer is centred on, and extras brought on screen
     cabling: null, // the end a new cable starts from, while its other end is being chosen

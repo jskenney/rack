@@ -32,6 +32,7 @@ import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
 import { moveRack, rowList } from './model/rooms.js';
 import { carrierOf, locationText } from './model/chassis.js';
+import { layerOf } from './model/power.js';
 import { downloadText, standaloneSvg } from './io/svg.js';
 import { renderSchedule, scheduleCsv } from './ui/schedule.js';
 
@@ -44,7 +45,7 @@ const el = Object.fromEntries(
     'messages', 'counts', 'issues', 'issues-count', 'issues-list', 'legend', 'zoom-level',
     'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new', 'search',
     'search-results', 'search-box', 'schedule', 'view-racks', 'view-cables', 'view-explorer',
-    'cable-mode', 'views', 'explorer', 'toggle-inventory', 'floor', 'view-floor', 'face-mode', 'outputs', 'print-title',
+    'cable-mode', 'layer-mode', 'views', 'explorer', 'toggle-inventory', 'floor', 'view-floor', 'face-mode', 'outputs', 'print-title',
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)])
 );
 
@@ -331,6 +332,18 @@ function endCabling() {
   updateCablingBanner();
 }
 
+/** The layout as the layer on screen sees it: network or power ports and cables only. */
+const layerSite = (state = store.state) => layerOf(state.site, state.layer);
+const inPower = () => store.state.layer === 'power';
+
+/** Switch between the network and power layers. */
+function setLayer(layer) {
+  if (layer === store.state.layer) return;
+  endCabling(); // a cable being drawn belongs to the layer being left
+  const { selected } = store.state;
+  store.set({ layer, selected: selected?.type === 'cable' ? null : selected });
+}
+
 /** Begin one cable at `from`; the next device clicked becomes the other end. */
 function startCabling(from) {
   store.set({ cabling: { kind: null, from }, view: 'racks' });
@@ -363,7 +376,8 @@ function announcePorts() {
 }
 
 function drawClick(deviceId) {
-  const { site, config, cabling } = store.state;
+  const { config, cabling } = store.state;
+  const site = layerSite();
   const { kind, from } = cabling;
   const device = site.devices.find((d) => d.id === deviceId);
   if (!device) return;
@@ -373,7 +387,7 @@ function drawClick(deviceId) {
   }
   let picked = pickSocket(site, config, device, kind, from);
   // A device that is not a switch gains a port when none is free (growEnd).
-  if (picked.error && growsPorts(device)) picked = { end: { device: device.id } };
+  if (picked.error && growsPorts(device, kind.power)) picked = { end: { device: device.id } };
   if (kind.breakout) return drawBreakoutClick(device);
   if (picked.error) return warn(picked.error);
   if (!from) {
@@ -383,7 +397,7 @@ function drawClick(deviceId) {
   let result;
   store.change((draft) => {
     const a = grow(draft, from, picked.end, kind);
-    result = addCable(draft, a, grow(draft, picked.end, a, kind), { type: kind.type, color: kind.color });
+    result = addCable(draft, a, grow(draft, picked.end, a, kind), { type: kind.type, color: kind.color, power: kind.power });
     return !result.error;
   });
   if (result.error) return warn(result.error);
@@ -432,7 +446,9 @@ function drawBreakoutClick(device) {
 }
 
 async function finishCabling(targetId) {
-  const { site, config } = store.state;
+  const { config } = store.state;
+  const site = layerSite();
+  const power = inPower();
   const { from } = store.state.cabling;
   const target = site.devices.find((d) => d.id === targetId);
   if (!target) return;
@@ -444,7 +460,7 @@ async function finishCabling(targetId) {
   const none = choices.length
     ? 'No specific port'
     : target.portGroups?.length ? 'No free ports — connect to the device' : 'No ports defined — connect to the device';
-  const noneLabel = growsPorts(target) ? 'Add a new port' : none;
+  const noneLabel = growsPorts(target, power) ? 'Add a new port' : none;
   const blank = { value: '', label: '—' };
   const values = await formDialog({
     title: `Connect ${endLabel(site, from)} to ${target.name}`,
@@ -465,8 +481,8 @@ async function finishCabling(targetId) {
   const { port, ...props } = values;
   let result;
   store.change((draft) => {
-    const a = grow(draft, from, endFromKey(target.id, port));
-    result = addCable(draft, a, grow(draft, endFromKey(target.id, port), a), props);
+    const a = grow(draft, from, endFromKey(target.id, port), { power });
+    result = addCable(draft, a, grow(draft, endFromKey(target.id, port), a, { power }), { ...props, power });
     return !result.error;
   });
   if (result.error) return warn(result.error);
@@ -489,7 +505,8 @@ function selectOrConnect(selection) {
 
 /** Which cables the rack view shows, and which of them are emphasised. */
 function cablesInView(state) {
-  const { site, selected } = state;
+  const { selected } = state;
+  const site = layerSite(state);
   const drawing = Boolean(state.cabling?.kind); // every cable is shown while adding cables
   const mode = drawing ? 'all' : state.cableMode;
   const showAllCables = mode === 'all';
@@ -549,22 +566,24 @@ const explorerActions = {
   },
   saveLayout(focusId, positions) {
     store.change((draft) => {
+      const key = inPower() ? 'power' : 'explorer'; // each layer keeps its own arrangement
       draft.views ??= {};
-      draft.views.explorer ??= {};
-      draft.views.explorer[focusId] = positions;
+      draft.views[key] ??= {};
+      draft.views[key][focusId] = positions;
     });
   },
   resetLayout(focusId) {
     store.change((draft) => {
-      if (!draft.views?.explorer?.[focusId]) return false;
-      delete draft.views.explorer[focusId];
+      const key = inPower() ? 'power' : 'explorer';
+      if (!draft.views?.[key]?.[focusId]) return false;
+      delete draft.views[key][focusId];
     });
   },
   moveEnd(cableId, which, end) {
     let error;
     const ok = store.change((draft) => {
       const cable = draft.cables.find((c) => c.id === cableId);
-      error = setCableEnd(draft, cableId, which, cable ? grow(draft, end, which === 'a' ? cable.b : cable.a) : end);
+      error = setCableEnd(draft, cableId, which, cable ? grow(draft, end, which === 'a' ? cable.b : cable.a, { power: inPower() }) : end);
       return !error;
     });
     if (!ok) return warn(error);
@@ -576,8 +595,9 @@ const explorerActions = {
   addCable(a, b) {
     let result;
     store.change((draft) => {
-      const first = grow(draft, a, b);
-      result = addCable(draft, first, grow(draft, b, first));
+      const kind = { power: inPower() };
+      const first = grow(draft, a, b, kind);
+      result = addCable(draft, first, grow(draft, b, first, kind), kind);
       return !result.error;
     });
     if (result.error) return warn(result.error);
@@ -677,6 +697,8 @@ function render(state) {
   state.scope = usableScope(state);
   const inExplorer = state.view === 'explorer';
   const view = cablesInView(state);
+  const power = state.layer === 'power';
+  const shown = layerSite(state); // what the cabling views draw: one layer's ports and cables
 
   // Rebuilding the panels drops keyboard focus; put it back where it was.
   const active = document.activeElement;
@@ -690,6 +712,7 @@ function render(state) {
   el.siteName.readOnly = !editable;
   if (document.activeElement !== el.siteName) el.siteName.value = site.name || '';
   el.source.textContent = source || '';
+  el.siteName.title = source ? `Layout name (loaded from ${source})` : 'Layout name';
   el.saveState.hidden = !hasLayout;
   el.saveState.textContent = dirty ? 'Unsaved local changes' : source === publishedName && published ? 'Published layout' : 'No unsaved changes';
   el.saveState.classList.toggle('dirty', dirty);
@@ -719,7 +742,10 @@ function render(state) {
   for (const button of el.faceMode.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.face === state.face));
   el.viewCables.setAttribute('aria-pressed', String(state.view === 'cables'));
   el.viewExplorer.setAttribute('aria-pressed', String(inExplorer));
-  el.cableMode.hidden = !hasLayout || !inRacks || site.cables.length === 0;
+  el.cableMode.hidden = !hasLayout || !inRacks || shown.cables.length === 0;
+  el.layerMode.hidden = !hasLayout || inFloor;
+  for (const button of el.layerMode.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.layer === state.layer));
+  document.body.classList.toggle('power-layer', power);
   for (const button of el.cableMode.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === state.cableMode));
   }
@@ -742,7 +768,7 @@ function render(state) {
   el.searchResults.hidden = !searching || !inRacks; // in the cables view the search filters the table
 
   renderRacks(el.racks, {
-    site, config, zoom, editable,
+    site: shown, config, zoom, editable,
     face: state.face, scope: state.scope,
     onScope: (scope) => store.set({ scope }),
     onFilled: () => store.state.view === 'racks' && redrawCables(),
@@ -773,9 +799,9 @@ function render(state) {
   }
   if (hasLayout && state.view === 'cables') {
     renderSchedule(el.schedule, {
-      site, config, selected, query,
+      site: shown, config, selected, query,
       onSelect: store.select,
-      onExport: () => downloadCsv(scheduleCsv(site, config), 'cables.csv'),
+      onExport: () => downloadCsv(scheduleCsv(shown, config), power ? 'power-cables.csv' : 'cables.csv'),
       rerender: store.refresh,
     });
   }
@@ -784,7 +810,7 @@ function render(state) {
     site, config, selected, palette: palette(),
     editable: editable && hasLayout && inRacks,
     onSelect: selectOrConnect,
-    cableKinds: config.cableKinds,
+    cableKinds: power ? config.powerCableKinds : config.cableKinds,
     activeKind: state.cabling?.kind ?? null,
     onCable: drawCables,
     onAdd: actions.addUnracked,
@@ -805,8 +831,8 @@ function render(state) {
   if (hasLayout && inExplorer) {
     // Devices brought on screen stay there even if their last cable to the focus is moved away.
     const { explorer } = state;
-    explorer.shown = explorerDevices(site, explorer).slice(1).map((d) => d.id);
-    renderExplorer(el.explorer, { site, config, explorer, selected, editable, actions: explorerActions });
+    explorer.shown = explorerDevices(shown, explorer).slice(1).map((d) => d.id);
+    renderExplorer(el.explorer, { site: shown, config, explorer, selected, editable, power, actions: explorerActions });
   }
 
   el.counts.textContent = hasLayout
@@ -915,6 +941,10 @@ function wireControls() {
     // Start from the selected device, or carry on with the last one explored.
     if (selected?.type === 'device') return explore(selected.id);
     store.set({ view: 'explorer', explorer: site.devices.some((d) => d.id === explorer.focus) ? explorer : { focus: null, shown: [] } });
+  });
+  el.layerMode.addEventListener('click', (e) => {
+    const layer = e.target.closest('button')?.dataset.layer;
+    if (layer) setLayer(layer);
   });
   el.cableMode.addEventListener('click', (e) => {
     const mode = e.target.closest('button')?.dataset.mode;

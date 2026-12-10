@@ -16,6 +16,10 @@ export const GENERICS = [
     label: '2U 4-node chassis',
     proto: { name: 'Chassis', kind: 'chassis', height: 2, bays: { rows: 2, cols: 2 } },
   },
+  {
+    label: '8-outlet PDU',
+    proto: { name: 'PDU', kind: 'pdu', portGroups: [{ id: 'g1', count: 8, connector: 'C13', role: 'power' }] },
+  },
   { label: '1U blank', proto: { name: 'Blank', kind: 'blank' } },
   { label: '2U blank', proto: { name: 'Blank', kind: 'blank', height: 2 } },
 ];

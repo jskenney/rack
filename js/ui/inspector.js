@@ -13,7 +13,8 @@ import {
 import { newId } from '../model/ids.js';
 import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
-import { groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
+import { feedsOf, formatWatts, isPowerCable, isPowerSource, loadOf } from '../model/power.js';
+import { groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, SINGLE_PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
 import { cableColor } from './cables.js';
 import { moveRack, rowList, rowName } from '../model/rooms.js';
@@ -368,7 +369,7 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
         if (!blocked(group, count)) edit((o) => { o.portGroups[i].count = count; });
       }, { title: 'Quantity', 'aria-label': 'Quantity', style: '--w:0.9' }),
       select(`pg.${i}.speed`, group.speed, [['', 'Speed'], ...config.speeds.map((x) => [x, x])], setGroup(i, 'speed'), { 'aria-label': 'Speed', style: '--w:1.6' }),
-      select(`pg.${i}.connector`, group.connector, [['', 'Connector'], ...config.connectors.map((x) => [x, x])], setGroup(i, 'connector'), { 'aria-label': 'Connector', style: '--w:2' }),
+      select(`pg.${i}.connector`, group.connector, [['', 'Connector'], ...(group.role === 'power' ? config.powerConnectors : config.connectors).map((x) => [x, x])], setGroup(i, 'connector'), { 'aria-label': 'Connector', style: '--w:2' }),
       select(`pg.${i}.role`, group.role || 'data', PORT_ROLES.map((r) => [r, roleName(r)]),
         (role) => edit((o) => setOrDelete(o.portGroups[i], 'role', role === 'data' ? null : role)), { 'aria-label': 'Role', style: '--w:1.8' }),
       textInput(`pg.${i}.prefix`, group.prefix, setGroup(i, 'prefix'), { placeholder: 'Prefix', title: 'Port name prefix, e.g. "eth"', 'aria-label': 'Port name prefix', style: '--w:1' }),
@@ -445,7 +446,7 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
               const cell = (key, placeholder) =>
                 textInput(`port.${port.id}.${key}`, own[key], setPort(port.id, key), { placeholder, 'aria-label': `${port.name} ${key}` });
               const groupRole = groups.find((g) => g.id === port.group)?.role || 'data';
-              const role = select(`port.${port.id}.role`, port.role, PORT_ROLES.map((r) => [r, roleName(r)]),
+              const role = port.role === 'power' ? h('span', { class: 'hint', text: 'Power' }) : select(`port.${port.id}.role`, port.role, SINGLE_PORT_ROLES.map((r) => [r, roleName(r)]),
                 (v) => setPort(port.id, 'role')(v === groupRole ? null : v), { 'aria-label': `${port.name} role` });
               return [cell('name', port.name), role, cell('ip', ''), cell('mac', ''), cell('vlan', '')];
             }))
@@ -471,7 +472,7 @@ function connectionsSection(device, site, config, actions, editable) {
       h('td', null, warning ? h('span', { class: 'warn-mark', title: warning, text: '⚠ ' }) : null, cable.label || ''),
       h('td', { text: endLabel(site, there) }),
       h('td', { text: through ? endLabel(site, far) : '' }),
-      h('td', { text: [cable.type, cable.length].filter(Boolean).join(' ') })
+      h('td', { text: [isPowerCable(cable) && 'Power', cable.type, cable.length].filter(Boolean).join(' ') })
     );
   });
 
@@ -607,6 +608,37 @@ function cableSummary(cable, site, config) {
 
 // ---- device --------------------------------------------------------------
 
+/** Power draw for a device; capacity, feed and present load for a PDU. */
+function powerRows(device, site, edit, reject) {
+  const wattInput = (name, key, title) =>
+    h('input', {
+      type: 'number', name, min: 0, step: 1, value: device[key] ?? '', title, placeholder: 'Optional',
+      onchange: (e) => {
+        const value = e.target.value === '' ? null : Number(e.target.value);
+        if (value != null && !(value >= 0)) return reject('Watts cannot be negative.');
+        edit((d) => setOrDelete(d, key, value || null));
+      },
+    });
+  if (isPowerSource(device)) {
+    const load = loadOf(site, device);
+    const over = device.capacityW > 0 && load.watts > device.capacityW;
+    return [
+      row('Capacity (W)', wattInput('capacityW', 'capacityW', 'The most this PDU can supply')),
+      row('Feed', textInput('feed', device.feed, (v) => edit((d) => setOrDelete(d, 'feed', v)), { placeholder: 'e.g. A', title: 'Which supply this PDU is on, to check that a device’s supplies are on different feeds' })),
+      load.devices.length
+        ? h('p', { class: `hint${over ? ' over' : ''}`, text:
+          `Carrying ${formatWatts(load.watts)}${device.capacityW > 0 ? ` of ${formatWatts(device.capacityW)}` : ''} for ${load.devices.length} device${load.devices.length === 1 ? '' : 's'}`
+          + `${load.unknown ? ` (${load.unknown} with no power draw recorded)` : ''}.` })
+        : null,
+    ];
+  }
+  const feeds = feedsOf(site, device);
+  return [
+    row('Power draw (W)', wattInput('powerW', 'powerW', 'What this device draws, for rack and PDU totals')),
+    feeds.length ? h('p', { class: 'hint', text: `Powered from ${feeds.map((f) => f.name + (f.feed ? ` (feed ${f.feed})` : '')).join(', ')}.` }) : null,
+  ];
+}
+
 /** Node bays: turns a device into a multi-node chassis and lists what is in each bay. */
 function baysSection(device, site, actions, reject) {
   const { change } = actions;
@@ -729,6 +761,7 @@ function deviceForm(device, site, config, actions) {
           // Going back to full depth may collide with a device on the other face.
           if (isRacked(d) && !placeDevice(draft, config, d.id, d.rack, d.u)) return false;
         }) || reject(`${device.name} cannot be full depth here; the other side is occupied.`))),
+      ...powerRows(device, site, edit, reject),
       row('Notes', h('textarea', { name: 'notes', rows: 3, text: device.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
       template ? h('p', { class: 'hint', text: `Made from template “${template.name}”.` }) : null,
       h(
@@ -751,7 +784,7 @@ function deviceForm(device, site, config, actions) {
     h(
       'form',
       { class: 'form', onsubmit: (e) => e.preventDefault() },
-      host ? null : baysSection(device, site, actions, reject),
+      host || (!isChassis(device) && ['pdu', 'switch', 'patch-panel', 'blank'].includes(device.kind)) ? null : baysSection(device, site, actions, reject),
       assetSection(device, edit, false),
       hardwareSection(device, edit, config, false),
       portsSection(device, edit, { site, config, actions, isTemplate: false })

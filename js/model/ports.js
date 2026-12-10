@@ -11,12 +11,14 @@ export function expandPorts(device) {
   const overrides = device.ports || {};
   // Groups without a prefix are numbered straight through (1-8, then 9-10), so
   // default port names are unique on the device. A prefix starts again at 1.
-  let next = 1;
+  // Power inlets and outlets are numbered on their own, apart from network ports.
+  const next = { net: 1, power: 1 };
   for (const group of device.portGroups || []) {
     const count = Number.isInteger(group.count) && group.count > 0 ? group.count : 0;
     const prefix = typeof group.prefix === 'string' ? group.prefix : '';
-    const start = Number.isInteger(group.start) ? group.start : prefix ? 1 : next;
-    if (!prefix) next = start + count;
+    const run = group.role === 'power' ? 'power' : 'net';
+    const start = Number.isInteger(group.start) ? group.start : prefix ? 1 : next[run];
+    if (!prefix) next[run] = start + count;
     for (let i = 1; i <= count; i++) {
       const id = `${group.id}:${i}`;
       const extra = overrides[id] || {};
@@ -103,22 +105,25 @@ export function describePortGroups(device) {
  * group when that group is of the same kind, so ports added one cable at a
  * time still read as "3 × 10G RJ45" and not as three groups.
  */
-export function addPort(device, { speed, connector } = {}) {
+export function addPort(device, { speed, connector, role = 'data' } = {}) {
   device.portGroups ??= [];
-  const last = device.portGroups.at(-1);
-  const plain = (g) => (g.role || 'data') === 'data' && !g.prefix && g.start == null && !g.face;
+  // A power inlet joins the last power group, a network port the last group of all.
+  const last = role === 'power' ? device.portGroups.findLast((g) => g.role === 'power') : device.portGroups.at(-1);
+  const plain = (g) => (g.role || 'data') === role && !g.prefix && g.start == null && !g.face;
   // With nothing known about the new port, it is assumed to be like the last one.
   const same = !last || (!speed && !connector) || ((last.speed || '') === (speed || '') && (last.connector || '') === (connector || ''));
   if (last && plain(last) && same) {
     last.count += 1;
     return `${last.id}:${last.count}`;
   }
-  const group = { id: newId('g'), count: 1, ...(speed && { speed }), ...(connector && { connector }) };
+  const group = { id: newId('g'), count: 1, ...(speed && { speed }), ...(connector && { connector }), ...(role !== 'data' && { role }) };
   device.portGroups.push(group);
   return `${group.id}:1`;
 }
 
-export const PORT_ROLES = ['data', 'ipmi', 'mgmt', 'console', 'uplink'];
+export const PORT_ROLES = ['data', 'ipmi', 'mgmt', 'console', 'uplink', 'power'];
+/** Roles one port can be given by itself; power is set for a whole group. */
+export const SINGLE_PORT_ROLES = PORT_ROLES.filter((r) => r !== 'power');
 
 /**
  * Parse shorthand such as "10x10G RJ45, 2x100G QSFP28, 1 x 1Gb RJ45 (IPMI)".

@@ -457,18 +457,74 @@ shows the whole run — server → panel → panel → switch — highlighting e
 segment. The connection table lists the far end of the trace as well as the
 immediate neighbour.
 
-### 4.8 Stretch items the model leaves room for
+### 4.8 Items the model leaves room for
 
-- **Power:** `pdu` and `ups` kinds exist now as mountable devices. Later:
-  outlet groups (reusing the port-group structure), power cables, A/B feeds,
-  per-rack load totals, and a power explorer (section 5.6.2). Zero-U vertical PDUs get a `mount: "side"` placement.
-- **Multi-node chassis:** a `nodes` list on a device, each node with its own
-  name, hardware and ports (the 8-node 3U grader chassis in the sample data).
-  Until then such a chassis is one device with notes.
-- **Rack weight and heat totals** from optional per-device `weightKg` and
-  `watts`.
+- **Zero-U PDUs:** a `mount: "side"` placement for vertical PDUs that take no
+  rack units. Until then a PDU is racked like any other device, or left
+  unracked.
+- **Chained power:** a UPS feeding PDUs, with load passed upstream.
+- **Rack weight and heat totals** from optional per-device `weightKg`.
 - **Planned changes:** `status: "planned"` and `"to-move"` cover the simple
   cases now; a full draft-versus-live overlay is later.
+
+### 4.9 Multi-node chassis
+
+A chassis is a racked device with a grid of bays, `bays: {rows, cols}`. Each
+node is a device in its own right, with its own name, hardware, ports and
+cables, that records `chassis` (the chassis id) and `bay` (1-based, counted
+along the rows) instead of a rack and U position.
+
+```json
+{ "id": "d40", "name": "blade-chassis-01", "kind": "chassis", "rack": "r1", "u": 5, "height": 3,
+  "bays": { "rows": 2, "cols": 4 } },
+{ "id": "d41", "name": "blade-01", "kind": "server", "chassis": "d40", "bay": 1 }
+```
+
+- Nodes are drawn inside the chassis, move with it, and are selected, cabled,
+  explored, searched and exported like any other device.
+- Deleting a chassis leaves its nodes as unracked devices. The bay grid cannot
+  be shrunk below a bay that is in use.
+- Two nodes in one bay, a bay outside the grid, or a missing chassis are
+  reported as issues.
+
+### 4.10 Breakout cables
+
+A breakout cable has one plug at one end (the trunk) and several at the other
+(the legs), for example 100G QSFP28 to 4 × 25G SFP28. Each leg is an ordinary
+cable record carrying `breakout: {id, lane, of}`. Every leg's `a` end is the
+shared trunk port; its `b` end is where that leg goes.
+
+```json
+{ "id": "c7", "a": { "device": "d2", "port": "q:1" }, "b": { "device": "d9", "port": "p:1" },
+  "breakout": { "id": "bo1", "lane": 1, "of": 4 } }
+```
+
+- Legs of one breakout may share the trunk port; nothing else may use it.
+- Moving the trunk end moves every leg. A leg end moves by itself.
+- The connector mismatch warning does not apply.
+- Breakouts are offered in the cable palette by a `cableKinds` entry with
+  `breakout: {count, speed, connector}` describing the legs.
+
+### 4.11 Power
+
+Power reuses the network building blocks.
+
+- A port group with `role: "power"` is a set of inlets (on a device) or
+  outlets (on a PDU). Power ports are numbered apart from network ports.
+- A cable with `power: true` is a power cable. A cable plugged into a power
+  port is always one.
+- A device may record `powerW`, what it draws. A PDU (`kind: "pdu"`) may
+  record `capacityW` and `feed` (free text such as "A").
+- Derived, never stored: a PDU's load (the draw of everything plugged into
+  it, a device on several PDUs being shared equally between its cables) and a
+  rack's total draw.
+- Reported as issues: a PDU loaded beyond its capacity, and a device whose
+  power cables are all on the same feed.
+
+The network and power layers are two views of the one layout. Each shows only
+its own ports and cables in the rack view, the cable schedule and the
+explorer; the explorer on the power layer is the power explorer. Explorer
+arrangements are saved per layer (`views.explorer`, `views.power`).
 
 ## 5. User interface
 
@@ -733,8 +789,10 @@ staying pleasant at three racks.
 6. **Scale and output.** Rooms and rows, floor view, front and rear faces,
    lazy drawing, print, SVG and CSV export, clickable issues list, and the
    port layout editor with ports drawn in the rack view at high zoom.
-7. **Stretch.** Power and the power explorer, multi-node chassis, breakout
-   cables, direct file save.
+7. **Chassis, breakouts, power and file save.** Multi-node chassis
+   (section 4.9), breakout cables (4.10), power with the power explorer
+   (4.11), and saving straight to a chosen file where the browser allows it,
+   with download as the fallback.
 
 Each stage leaves a usable tool.
 

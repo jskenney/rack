@@ -340,6 +340,10 @@ body:not(.read-only) .x-card header {
   --role: #d4567a;
 }
 
+.role-power {
+  --role: #b5548f;
+}
+
 .x-socket[class*='role-'] {
   border-color: var(--role);
   background: color-mix(in srgb, var(--role) 22%, var(--surface));
@@ -1909,6 +1913,7 @@ details.inspector-section details.inspector-section {
   .save-state,
   .drop-hint,
   .outputs,
+  #layer-mode,
   .issues,
   .scope-bar button,
   .x-bar,
@@ -2050,4 +2055,38 @@ details.inspector-section details.inspector-section {
   margin: 0;
   flex: none;
   width: 40px;
+}
+
+/* ---- power ---- */
+
+.hint.over {
+  color: var(--danger, #c0392b);
+  font-weight: 600;
+}
+
+.status-bar #layer-mode button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.power-layer .status-bar #layer-mode button[aria-pressed='true'] {
+  background: #b5548f;
+  border-color: #b5548f;
+}
+
+/* Keep the top bar on one line on narrower screens: the layout's source
+   becomes a tooltip on its name, and group labels are dropped. */
+@media (max-width: 1500px) {
+  .app-header .source,
+  .app-header .group-label {
+    display: none;
+  }
+
+  .app-header #site-name {
+    max-width: 150px;
+  }
+
+  .app-header #search {
+    width: 150px;
+  }
 }

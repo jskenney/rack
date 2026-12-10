@@ -217,6 +217,28 @@
       "label": "Other cable"
     }
   ],
+  "powerCableKinds": [
+    {
+      "label": "Power cable",
+      "type": "C13–C14",
+      "color": "black",
+      "power": true
+    },
+    {
+      "label": "Power cable (B feed)",
+      "type": "C13–C14",
+      "color": "red",
+      "power": true
+    }
+  ],
+  "powerConnectors": [
+    "C13",
+    "C14",
+    "C19",
+    "C20",
+    "NEMA 5-15",
+    "NEMA L6-30"
+  ],
   "cableColors": [
     "blue",
     "red",

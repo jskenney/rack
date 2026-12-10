@@ -52,8 +52,25 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   a rack's details. The **Issues** list at the bottom links to each problem.
 - Press `/` to search by name, serial, IP, model, tag, status or anything else
   recorded; devices that do not match are dimmed.
+- A **chassis** holds nodes in a grid of bays: drag "2U 4-node chassis" into a
+  rack, or set **Node bays** on any device, then **Add node**. Each node is a
+  full device with its own hardware, ports and cables, and moves with its
+  chassis.
+- A **breakout cable** (100Gb → 4×25Gb by default) is drawn like any other:
+  pick it under **Add cable**, click the device with the 100Gb port, then
+  click a device for each leg. Esc stops early. All legs share the trunk
+  port, and moving that port moves every leg.
+- **Cabling: Network / Power** at the bottom right switches layers. On the
+  Power layer the rack view, Cables view and Explorer show power inlets,
+  outlets and power cables, and **Add cable** offers power cables. Drag an
+  "8-outlet PDU" into a rack; devices gain inlets as you cable them. Record a
+  device's **Power draw (W)** and a PDU's **Capacity (W)** and **Feed** to get
+  rack totals, PDU loads, and warnings for an overloaded PDU or a device with
+  all its supplies on one feed.
 - Changes are kept in your browser automatically. **Save JSON** saves the
-  layout as a file.
+  layout as a file. In Chrome and Edge it asks once where to save and then
+  writes to that same file each time (Shift+click to choose another); a file
+  dropped onto the page is saved back to. Other browsers download the file.
 - To publish a layout, place the downloaded file next to `index.html` as
   `site.json`; it then loads for everyone who opens the page.
 - To change defaults (title, rack height, colours, vocabulary), place a
@@ -93,8 +110,8 @@ Then open `http://localhost:8000/`. Tests run in the browser at
 
 ## Status
 
-Stages 1 to 6 of the build order are done: loading, rack view, editing,
+All seven stages of the build order are done: loading, rack view, editing,
 drag and drop, undo, autosave, asset and hardware detail, ports and their
 layout, templates, search, cabling, patch-panel tracing, the cable schedule,
-the cabling explorer, rooms and rows, the floor view, printing and exports.
-Power, multi-node chassis and breakout cables remain as stretch items.
+the cabling explorer, rooms and rows, the floor view, printing and exports,
+multi-node chassis, breakout cables, and power with the power explorer.
