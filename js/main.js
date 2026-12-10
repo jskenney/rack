@@ -26,7 +26,11 @@ import { installDrag } from './ui/drag.js';
 import { explorerDevices, renderExplorer } from './ui/explorer.js';
 import { renderInspector } from './ui/inspector.js';
 import { renderInventory } from './ui/inventory.js';
-import { renderRacks, sortedRacks } from './ui/racks.js';
+import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from './ui/racks.js';
+import { renderFloor } from './ui/floor.js';
+import { inventoryRows } from './model/inventory.js';
+import { moveRack, rowList } from './model/rooms.js';
+import { downloadText, standaloneSvg } from './io/svg.js';
 import { renderSchedule, scheduleCsv } from './ui/schedule.js';
 
 const EXAMPLE_URL = 'examples/site.example.json';
@@ -38,7 +42,7 @@ const el = Object.fromEntries(
     'messages', 'counts', 'issues', 'issues-count', 'issues-list', 'legend', 'zoom-level',
     'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new', 'search',
     'search-results', 'search-box', 'schedule', 'view-racks', 'view-cables', 'view-explorer',
-    'cable-mode', 'views', 'explorer', 'toggle-inventory',
+    'cable-mode', 'views', 'explorer', 'toggle-inventory', 'floor', 'view-floor', 'face-mode', 'outputs', 'print-title',
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)])
 );
 
@@ -442,7 +446,10 @@ function redrawCables() {
   const state = store.state;
   if (state.view !== 'racks' || state.source === null) return;
   const { cables, strong } = cablesInView(state);
-  drawCableLayer(el.racks, { cables, strong, showLabels: state.zoom >= 1, onSelect: selectOrConnect });
+  drawCableLayer(el.racks, {
+    cables, strong, showLabels: state.zoom >= 1, onSelect: selectOrConnect,
+    locate: (id) => deviceBoxInUndrawnRack(el.racks, state.site, state.config, id),
+  });
 }
 
 // ---- cabling explorer ----------------------------------------------------
@@ -527,10 +534,24 @@ const actions = {
     );
     if (ok) store.change((draft) => removeDevice(draft, id));
   },
-  addRack() {
+  addRack(rowId) {
     let rack;
-    store.change((draft) => { rack = addRack(draft, store.state.config); });
+    // A new rack joins the row being looked at, or the one asked for.
+    const { scope } = store.state;
+    const row = typeof rowId === 'string' ? rowId : scope && 'row' in scope ? scope.row : null;
+    store.change((draft) => {
+      rack = addRack(draft, store.state.config);
+      if (row) moveRack(draft, rack.id, row);
+    });
+    if (store.state.scope?.rack) store.state.scope = null;
     store.select({ type: 'rack', id: rack.id });
+  },
+  saveRackSvg(rackId) {
+    const rack = store.state.site.racks.find((r) => r.id === rackId);
+    const svg = el.racks.querySelector(`svg.rack-svg[data-rack="${CSS.escape(rackId)}"]`);
+    if (!rack || !svg) return warn('Open the rack in the rack view to save it as an SVG.');
+    svg._fill?.();
+    downloadText(standaloneSvg(svg, { title: `Rack ${rack.name}${store.state.face === 'rear' ? ' (rear)' : ''}` }), `rack-${rack.name.replace(/[^\w.-]+/g, '_')}.svg`, 'image/svg+xml');
   },
   addUnracked(proto) {
     let device;
@@ -576,6 +597,9 @@ function render(state) {
   const hasLayout = source !== null;
   const editable = !config.readOnly;
   const inRacks = state.view === 'racks';
+  const inFloor = state.view === 'floor';
+  // A scope that no longer matches anything, or that hides what is selected, is dropped.
+  state.scope = usableScope(state);
   const inExplorer = state.view === 'explorer';
   const view = cablesInView(state);
 
@@ -606,6 +630,15 @@ function render(state) {
   el.explorer.hidden = !hasLayout || !inExplorer;
   el.views.hidden = !hasLayout;
   el.viewRacks.setAttribute('aria-pressed', String(inRacks));
+  el.viewFloor.setAttribute('aria-pressed', String(inFloor));
+  el.floor.hidden = !hasLayout || !inFloor;
+  el.outputs.hidden = !hasLayout;
+  // Heading for the printed page, which has none of the controls.
+  el.printTitle.textContent = [site.name || config.title, inRacks && state.face === 'rear' ? 'rear view' : '', new Date().toLocaleDateString()].filter(Boolean).join(' — ');
+  // Front and rear only differ once something is half depth.
+  el.faceMode.hidden = !hasLayout || !inRacks || !site.devices.some((d) => isRacked(d) && deviceFace(d) !== 'full');
+  if (el.faceMode.hidden) state.face = 'front';
+  for (const button of el.faceMode.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.face === state.face));
   el.viewCables.setAttribute('aria-pressed', String(state.view === 'cables'));
   el.viewExplorer.setAttribute('aria-pressed', String(inExplorer));
   el.cableMode.hidden = !hasLayout || !inRacks || site.cables.length === 0;
@@ -633,6 +666,9 @@ function render(state) {
 
   renderRacks(el.racks, {
     site, config, zoom, editable,
+    face: state.face, scope: state.scope,
+    onScope: (scope) => store.set({ scope }),
+    onFilled: () => store.state.view === 'racks' && redrawCables(),
     // A search dims what does not match; otherwise a selection with cables
     // dims everything it is not connected to.
     matchIds: searching
@@ -647,6 +683,17 @@ function render(state) {
     el.racks.append(h('p', { class: 'hint no-racks', text: editable ? 'No racks yet. Choose “Add rack” to create one.' : 'This layout has no racks.' }));
   }
   if (hasLayout && inRacks) redrawCables();
+  if (hasLayout && inFloor) {
+    renderFloor(el.floor, {
+      site, config, selected, editable,
+      actions: {
+        change: store.change,
+        // Opening a row or rack is a fresh start: an earlier selection elsewhere must not undo it.
+        open: (scope) => store.set({ view: 'racks', scope, selected: null }),
+        addRack: actions.addRack,
+      },
+    });
+  }
   if (hasLayout && state.view === 'cables') {
     renderSchedule(el.schedule, {
       site, config, selected, query,
@@ -692,7 +739,12 @@ function render(state) {
   const issues = hasLayout ? findIssues(site, config) : [];
   el.issues.hidden = issues.length === 0;
   el.issuesCount.textContent = plural(issues.length, 'issue');
-  el.issuesList.replaceChildren(...issues.map((issue) => h('li', { text: issue.message })));
+  el.issuesList.replaceChildren(...issues.map((issue) => {
+    const target = issue.device ? { type: 'device', id: issue.device } : issue.cable ? { type: 'cable', id: issue.cable } : issue.rack ? { type: 'rack', id: issue.rack } : null;
+    return h('li', null, target
+      ? h('button', { type: 'button', class: 'link', text: issue.message, title: 'Show it', onclick: () => showIssue(target) })
+      : issue.message);
+  }));
 
   const usedKinds = new Set(site.devices.map((d) => d.kind || 'other'));
   el.legend.replaceChildren(
@@ -711,6 +763,34 @@ function render(state) {
     el.inspector.querySelector(`[name="${CSS.escape(focusField)}"]`)?.focus();
   }
   else if (focusDevice) el.racks.querySelector(`svg.device[data-device="${focusDevice}"]`)?.focus();
+}
+
+/** The rack-view scope, or null when it matches nothing or would hide the selection. */
+function usableScope({ site, scope, selected }) {
+  if (!scope) return null;
+  const known = new Set(rowList(site).map((e) => e.row.id));
+  if (scope.rack ? !site.racks.some((r) => r.id === scope.rack) : scope.row !== null && !known.has(scope.row)) return null;
+  const inScope = (rack) => (scope.rack ? rack.id === scope.rack : (known.has(rack.row) ? rack.row : null) === scope.row);
+  const rackOf = selected?.type === 'rack'
+    ? site.racks.find((r) => r.id === selected.id)
+    : selected?.type === 'device' ? site.racks.find((r) => r.id === site.devices.find((d) => d.id === selected.id)?.rack) : null;
+  return rackOf && !inScope(rackOf) ? null : scope;
+}
+
+/** Go to whatever an entry in the Issues list is about. */
+function showIssue(target) {
+  el.issues.open = false;
+  endCabling();
+  scrollToSelection = true;
+  const device = target.type === 'device' && store.state.site.devices.find((d) => d.id === target.id);
+  // Show the face a half-depth device is on.
+  store.set({ view: 'racks', ...(device && deviceFace(device) === 'rear' && { face: 'rear' }), ...(device && deviceFace(device) === 'front' && { face: 'front' }) });
+  store.select(target);
+}
+
+function printPage() {
+  fillAllRacks(el.racks);
+  window.print();
 }
 
 // ---- wiring --------------------------------------------------------------
@@ -737,6 +817,17 @@ function wireControls() {
   $('zoom-out').addEventListener('click', () => store.setZoom(store.state.zoom - 0.1));
   el.racks.addEventListener('click', () => store.state.cabling?.kind || store.select(null));
   el.viewRacks.addEventListener('click', () => store.set({ view: 'racks' }));
+  el.viewFloor.addEventListener('click', () => {
+    endCabling();
+    store.set({ view: 'floor' });
+  });
+  el.faceMode.addEventListener('click', (e) => {
+    const face = e.target.closest('button')?.dataset.face;
+    if (face) store.set({ face });
+  });
+  $('export-devices').addEventListener('click', () => downloadCsv(inventoryRows(store.state.site, store.state.config), 'devices.csv'));
+  $('print').addEventListener('click', printPage);
+  window.addEventListener('beforeprint', () => fillAllRacks(el.racks));
   el.viewCables.addEventListener('click', () => {
     endCabling();
     store.set({ view: 'cables' });

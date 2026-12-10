@@ -14,6 +14,7 @@
     <input id="site-name" class="site-name" type="text" placeholder="Untitled layout" aria-label="Layout name" autocomplete="off" hidden>
     <span id="source" class="source"></span>
     <span id="views" class="button-group segmented" role="group" aria-label="View" hidden>
+      <button id="view-floor" type="button" aria-pressed="false" title="Rooms, rows and every rack at a glance">Floor</button>
       <button id="view-racks" type="button" aria-pressed="true">Racks</button>
       <button id="view-cables" type="button" aria-pressed="false">Cables</button>
       <button id="view-explorer" type="button" aria-pressed="false" title="One device and everything cabled to it, port by port">Explorer</button>
@@ -23,6 +24,10 @@
       <button type="button" data-mode="all" aria-pressed="false">All</button>
       <button type="button" data-mode="selected" aria-pressed="true" title="Cables of the selected or hovered device">Selected</button>
       <button type="button" data-mode="hidden" aria-pressed="false">None</button>
+    </span>
+    <span id="face-mode" class="button-group segmented" role="group" aria-label="Side of the racks shown" hidden>
+      <button type="button" data-face="front" aria-pressed="true">Front</button>
+      <button type="button" data-face="rear" aria-pressed="false">Rear</button>
     </span>
     <span class="spacer"></span>
     <div id="search-box" class="search" hidden>
@@ -52,6 +57,7 @@
     <div class="canvas-wrap">
     <span id="save-state" class="save-state" role="status" hidden></span>
     <div class="canvas">
+      <p id="print-title" class="print-title"></p>
       <div id="empty" class="empty" hidden>
         <h2>No layout loaded</h2>
         <p>Start a new layout, open a layout file, or drop one anywhere on this page.</p>
@@ -63,6 +69,7 @@
       </div>
       <div id="racks" class="racks" hidden></div>
       <div id="schedule" class="schedule-view" hidden></div>
+      <div id="floor" class="floor" hidden></div>
       <div id="explorer" class="explorer" hidden></div>
     </div>
     </div>
@@ -74,6 +81,10 @@
     <span id="counts"></span>
     <span id="legend" class="legend"></span>
     <span class="spacer"></span>
+    <span id="outputs" class="outputs" hidden>
+      <button id="export-devices" type="button" class="small" title="Save the device inventory as a CSV file">Devices CSV</button>
+      <button id="print" type="button" class="small" title="Print what is shown, or save it as a PDF">Print</button>
+    </span>
     <details id="issues" class="issues" hidden>
       <summary id="issues-count"></summary>
       <ul id="issues-list"></ul>

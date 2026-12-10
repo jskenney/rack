@@ -16,6 +16,7 @@ import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placeme
 import { PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
 import { cableColor } from './cables.js';
+import { moveRack, rowList, rowName } from '../model/rooms.js';
 import { confirmAction } from './dialog.js';
 import { h } from './dom.js';
 
@@ -681,6 +682,7 @@ function rackForm(rack, site, config, actions) {
     actions.refresh();
   };
   const count = site.devices.filter((d) => d.rack === rack.id).length;
+  const rows = rowList(site);
 
   return h(
     'form',
@@ -693,10 +695,14 @@ function rackForm(rack, site, config, actions) {
       if (height < top) return reject(`Rack ${rack.name} has a device at U${top}; move it before making the rack shorter.`);
       edit((r) => { r.height = height; });
     })),
+    row('Row', select('rack-row', rows.some((e) => e.row.id === rack.row) ? rack.row : '',
+      [['', rows.length ? 'Unassigned' : 'No rooms yet — add one in the Floor view'], ...rows.map((e) => [e.row.id, rowName(e)])],
+      (v) => change((draft) => moveRack(draft, rack.id, v || null)), { disabled: rows.length === 0 })),
     row('Notes', h('textarea', { name: 'rack-notes', rows: 3, text: rack.notes ?? '', onchange: (e) => edit((r) => setOrDelete(r, 'notes', e.target.value.trim())) })),
     h(
       'div',
       { class: 'form-actions' },
+      h('button', { type: 'button', text: 'Save as SVG', title: 'Save a picture of this rack as it is shown', onclick: () => actions.saveRackSvg(rack.id) }),
       h('button', { type: 'button', class: 'danger', text: 'Delete rack', onclick: async () => {
         const ok = count === 0 || await confirmAction(
           `Delete rack ${rack.name}?`,

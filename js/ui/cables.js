@@ -20,17 +20,18 @@ export function cableColor(cable) {
  * Draw `cables` over `container` (the element holding the racks). Cables with
  * an end that is not on screen, such as an unracked device, are skipped.
  * @param {{cables: object[], strong: Set<string>, showLabels: boolean,
+ *          locate?: (deviceId: string) => {left, right, top, height}|null,  for devices not drawn yet
  *          onSelect: (selection: object) => void}} options
  */
-export function drawCables(container, { cables, strong, showLabels, onSelect }) {
+export function drawCables(container, { cables, strong, showLabels, onSelect, locate }) {
   container.querySelector(':scope > svg.cable-layer')?.remove();
   if (!cables.length) return;
 
   const origin = container.getBoundingClientRect();
   const boxOf = (deviceId) => {
     const el = container.querySelector(`svg.device[data-device="${CSS.escape(deviceId)}"]`);
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
+    const r = el ? el.getBoundingClientRect() : locate?.(deviceId);
+    if (!r) return null;
     return { left: r.left - origin.left, right: r.right - origin.left, y: r.top - origin.top + r.height / 2 };
   };
 

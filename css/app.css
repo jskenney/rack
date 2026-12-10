@@ -964,13 +964,38 @@ button.small.selected {
 
 .racks {
   position: relative;
+  padding: 20px 24px 28px;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+.rack-row + .rack-row {
+  margin-top: 28px;
+}
+
+.rack-row-title {
+  margin: 0 0 10px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.rack-line {
   display: flex;
   align-items: flex-start;
   gap: 28px;
-  padding: 20px 24px 28px;
-  width: max-content;
-  min-height: 100%;
 }
+
+.scope-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+
 
 .rack-header {
   display: flex;
@@ -980,7 +1005,7 @@ button.small.selected {
   margin-bottom: 6px;
 }
 
-.rack-header h2 {
+.rack-header h3 {
   margin: 0;
   font-size: 16px;
 }
@@ -1533,4 +1558,284 @@ details.inspector-section details.inspector-section {
 .x-bar,
 .schedule-bar {
   margin-top: 22px;
+}
+
+/* ---- floor view ---------------------------------------------------------- */
+
+.floor {
+  padding: 16px 24px 28px;
+}
+
+.floor-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 22px 0 14px;
+}
+
+.floor-bar h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.floor-bar .hint {
+  margin: 0;
+}
+
+.floor-room {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.floor-room > header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.floor-room h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.floor-room .hint {
+  margin: 0;
+}
+
+.floor-row {
+  padding-top: 10px;
+}
+
+.floor-row + .floor-row {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.floor-row-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.floor-row-name {
+  font-weight: 700;
+}
+
+.floor-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 74px;
+}
+
+.floor-none {
+  align-self: center;
+  margin: 0;
+}
+
+.floor-tile {
+  position: relative;
+  display: grid;
+  grid-template-columns: 10px auto;
+  grid-template-rows: auto 1fr;
+  column-gap: 8px;
+  align-items: end;
+  width: 96px;
+  height: 74px;
+  padding: 7px 8px;
+  text-align: left;
+  border-radius: 6px;
+  background: var(--surface-2);
+  touch-action: none;
+  user-select: none;
+}
+
+.floor-tile strong {
+  grid-column: 1 / -1;
+  align-self: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floor-tile.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.floor-tile.moving {
+  opacity: 0.45;
+}
+
+.floor-fill {
+  display: flex;
+  align-items: flex-end;
+  width: 10px;
+  height: 34px;
+  border: 1px solid var(--device-border);
+  border-radius: 2px;
+  background: var(--rack-bay);
+}
+
+.floor-fill span {
+  display: block;
+  width: 100%;
+  background: var(--accent);
+}
+
+.floor-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.floor-alert {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  color: #fff;
+}
+
+.floor-marker {
+  flex: none;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.outputs {
+  display: flex;
+  gap: 6px;
+}
+
+.issues li button {
+  text-align: left;
+  white-space: normal;
+}
+
+/* ---- print --------------------------------------------------------------- */
+
+.print-title {
+  display: none;
+}
+
+@media print {
+  :root,
+  :root[data-theme='dark'],
+  :root:not([data-theme='light']) {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f8f9fb;
+    --border: #c3c8d0;
+    --text: #111111;
+    --muted: #4a5261;
+    --accent: #2563c9;
+    --rack-frame: #2b303a;
+    --rack-bay: #eef0f3;
+    --u-line: #d3d8e0;
+    --device: #ffffff;
+    --device-border: #8a93a2;
+  }
+
+  html,
+  body {
+    height: auto;
+    display: block;
+    background: #fff;
+  }
+
+  .app-header,
+  .side-panel,
+  .messages,
+  .toasts,
+  .save-state,
+  .drop-hint,
+  .outputs,
+  .issues,
+  .scope-bar button,
+  .x-bar,
+  .floor-bar,
+  .floor-row-head button:not(.floor-row-name),
+  .floor-room header button,
+  .schedule-bar,
+  .cable-layer,
+  .resize-handle,
+  .x-socket.device-level.free,
+  dialog {
+    display: none !important;
+  }
+
+  .print-title {
+    display: block;
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  /* A rack is scaled to fit on one sheet of A4 or Letter, either way up. */
+  svg.rack-svg {
+    width: auto !important;
+    height: 160mm !important;
+  }
+
+  .workspace,
+  .canvas-wrap,
+  .canvas {
+    display: block;
+    overflow: visible;
+  }
+
+  .racks {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .rack-line {
+    flex-wrap: wrap;
+    gap: 14px 18px;
+  }
+
+  .rack,
+  .x-card,
+  .floor-room,
+  .rack-row-title {
+    break-inside: avoid;
+  }
+
+  .rack-row-title {
+    break-after: avoid;
+  }
+
+  .rack-title {
+    border: 0;
+    padding: 0;
+  }
+
+  .device.dim {
+    opacity: 1;
+  }
+
+  .status-bar {
+    border: 0;
+    padding: 10px 0 0;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

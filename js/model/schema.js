@@ -124,6 +124,28 @@ export function findIssues(site, config) {
     }
   }
 
+  const rowIds = new Set((site.rooms || []).flatMap((room) => (room.rows || []).map((row) => row.id)));
+  for (const rack of site.racks) {
+    if (rack.row != null && !rowIds.has(rack.row)) {
+      issues.push({ message: `Rack ${rack.name} refers to a row that does not exist; it is shown as unassigned.`, rack: rack.id });
+    }
+  }
+
+  // The same serial number or IP address recorded twice is usually a typing slip.
+  const twice = (what, entries) => {
+    const seen = new Map();
+    for (const [value, device] of entries) {
+      const key = String(value).trim().toLowerCase();
+      if (!key) continue;
+      const first = seen.get(key);
+      if (first && first !== device) {
+        issues.push({ message: `${what} ${String(value).trim()} is recorded on both ${first.name} and ${device.name}.`, device: device.id });
+      } else if (!first) seen.set(key, device);
+    }
+  };
+  twice('Serial number', site.devices.filter((d) => d.serial).map((d) => [d.serial, d]));
+  twice('IP address', site.devices.flatMap((d) => Object.values(d.ports || {}).filter((p) => p && p.ip).map((p) => [p.ip, d])));
+
   site.cables.forEach((cable) => {
     const name = cable.label ? `Cable ${cable.label}` : 'An unlabelled cable';
     let intact = true;

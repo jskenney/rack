@@ -1,7 +1,8 @@
 // Rack elevations drawn as SVG (DESIGN.md 5.2).
 
 import { kindOf, statusOf } from '../config.js';
-import { deviceHeight, isRacked, rackHeight } from '../model/placement.js';
+import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
+import { rackGroups, sortedRacks } from '../model/rooms.js';
 import { h, s } from './dom.js';
 
 export const U = 20; // height of one rack unit
@@ -11,22 +12,12 @@ export const BAY = 300; // usable device width
 export const PAD = 6; // above and below the U space
 const WIDTH = GUTTER + RAIL + BAY + RAIL + 4;
 
-const byName = (a, b) =>
-  String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: 'base' });
+export { sortedRacks };
 
 // Rows count from the top of the rack downwards, whichever way units are
 // numbered. A device of height `h` whose lowest unit is `u` starts at this row.
 export const rowOfU = (u, h, units, bottomUp) => (bottomUp ? units - (u + h - 1) : u - 1);
 export const uOfRow = (row, h, units, bottomUp) => (bottomUp ? units - row - h + 1 : row + 1);
-
-export function sortedRacks(site) {
-  return [...site.racks].sort(
-    (a, b) =>
-      String(a.row ?? '').localeCompare(String(b.row ?? '')) ||
-      (a.order ?? Infinity) - (b.order ?? Infinity) ||
-      byName(a, b)
-  );
-}
 
 function statusMarker(status, cx, cy) {
   const r = 4.5;
@@ -135,20 +126,33 @@ function drawRack(rack, devices, ctx) {
     s('rect', { x: GUTTER, y: 0.5, width: RAIL + BAY + RAIL, height: total - 1, rx: 3, class: 'rack-frame' }),
     s('rect', { x: GUTTER + RAIL, y: PAD, width: BAY, height: bodyHeight, class: 'rack-bay' })
   );
-  for (let u = 1; u <= units; u++) {
-    const y = yOf(u);
-    svg.append(
-      s('text', { x: GUTTER - 6, y: y + U / 2 + 3.5, class: 'u-label', text: u }),
-      s('line', { x1: GUTTER + RAIL, x2: GUTTER + RAIL + BAY, y1: y + U, y2: y + U, class: 'u-line' })
-    );
-  }
-  for (const device of devices) {
-    const height = deviceHeight(device);
-    if (device.u < 1 || device.u + height - 1 > units) continue; // reported in Issues
-    svg.append(
-      drawDevice(device, yOf(device.u, height), { ...ctx, selected: ctx.selectedId === device.id })
-    );
-  }
+  // The frame above gives the rack its size; the contents are drawn by fill(),
+  // straight away or, in a large layout, when the rack scrolls into view.
+  const shown = devices.filter((d) => {
+    const face = deviceFace(d);
+    return face === 'full' || face === (ctx.face === 'rear' ? 'rear' : 'front');
+  });
+  const fill = () => {
+    if (svg.dataset.filled) return;
+    svg.dataset.filled = '1';
+    for (let u = 1; u <= units; u++) {
+      const y = yOf(u);
+      svg.append(
+        s('text', { x: GUTTER - 6, y: y + U / 2 + 3.5, class: 'u-label', text: u }),
+        s('line', { x1: GUTTER + RAIL, x2: GUTTER + RAIL + BAY, y1: y + U, y2: y + U, class: 'u-line' })
+      );
+    }
+    for (const device of shown) {
+      const height = deviceHeight(device);
+      if (device.u < 1 || device.u + height - 1 > units) continue; // reported in Issues
+      svg.append(
+        drawDevice(device, yOf(device.u, height), { ...ctx, selected: ctx.selectedId === device.id })
+      );
+    }
+  };
+  const mustDraw = !ctx.lazy || ctx.selectedRackId === rack.id || devices.some((d) => d.id === ctx.selectedId || d.id === ctx.cablingFromId);
+  if (mustDraw) fill();
+  else ctx.lazy.watch(svg, fill);
 
   const used = devices.reduce((n, d) => n + deviceHeight(d), 0);
   return h(
@@ -158,7 +162,7 @@ function drawRack(rack, devices, ctx) {
       'header',
       { class: 'rack-header' },
       h(
-        'h2',
+        'h3',
         null,
         h('button', {
           type: 'button',
@@ -177,21 +181,94 @@ function drawRack(rack, devices, ctx) {
   );
 }
 
+// Layouts with more racks than this draw each rack's contents only when it
+// comes near the visible area, so hundreds of racks stay quick (DESIGN.md 6).
+export const LAZY_ABOVE = 16;
+let observer = null;
+
 /**
- * Draw every rack side by side into `container`.
+ * Where a device sits on the page when its rack has not been drawn yet,
+ * worked out from the rack's frame, so cables to it can still be drawn.
+ * @returns {DOMRect-like {left, right, top, height} | null} in viewport coordinates
+ */
+export function deviceBoxInUndrawnRack(container, site, config, deviceId) {
+  const device = site.devices.find((d) => d.id === deviceId);
+  if (!device || !isRacked(device)) return null;
+  const svg = container.querySelector(`svg.rack-svg[data-rack="${CSS.escape(device.rack)}"]`);
+  if (!svg || svg.dataset.filled) return null; // drawn racks are measured directly
+  const units = Number(svg.dataset.units);
+  const height = deviceHeight(device);
+  if (device.u < 1 || device.u + height - 1 > units) return null;
+  const r = svg.getBoundingClientRect();
+  const scale = r.height / (units * U + PAD * 2);
+  const left = r.left + (GUTTER + RAIL) * scale;
+  return {
+    left, right: left + BAY * scale,
+    top: r.top + (PAD + rowOfU(device.u, height, units, config.uNumbering !== 'top-down') * U) * scale,
+    height: height * U * scale,
+  };
+}
+
+/** Draw every rack that is still waiting, for printing or export. */
+export function fillAllRacks(container) {
+  for (const svg of container.querySelectorAll('svg.rack-svg')) svg._fill?.();
+}
+
+/**
+ * Draw the racks into `container`, one line of racks per row.
  * @param {{site: object, config: object, zoom: number, selectedId: string|null,
  *          selectedRackId: string|null, editable: boolean,
+ *          face: 'front'|'rear',  which face of the racks is shown
+ *          scope: {row?: string|null, rack?: string}|null,  limit to one row or rack
  *          matchIds: Set<string>|null,  when set, other devices are dimmed
+ *          onFilled: () => void,  called after racks are drawn late
+ *          onScope: (scope: object|null) => void,
  *          onSelect: (selection: object|null) => void}} ctx
  */
 export function renderRacks(container, ctx) {
+  const { site, scope } = ctx;
   const byRack = new Map();
-  for (const device of ctx.site.devices) {
+  for (const device of site.devices) {
     if (!isRacked(device)) continue;
     if (!byRack.has(device.rack)) byRack.set(device.rack, []);
     byRack.get(device.rack).push(device);
   }
+  let groups = rackGroups(site);
+  if (scope?.rack) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => r.id === scope.rack) })).filter((g) => g.racks.length);
+  else if (scope && 'row' in scope) groups = groups.filter((g) => (g.row?.id ?? null) === scope.row);
+  else groups = groups.filter((g) => g.racks.length);
+  const total = groups.reduce((n, g) => n + g.racks.length, 0);
+
+  observer?.disconnect();
+  observer = null;
+  let lazy = null;
+  if (total > LAZY_ABOVE && 'IntersectionObserver' in window) {
+    let pending = false;
+    observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        entry.target._fill();
+        pending = true;
+      }
+      if (pending) {
+        pending = false;
+        ctx.onFilled?.();
+      }
+    }, { root: container.closest('.canvas'), rootMargin: '600px' });
+    lazy = { watch: (svg, fill) => { svg._fill = fill; observer.observe(svg); } };
+  }
+
+  const named = (site.rooms || []).length > 0;
+  const scoped = scope ? groups[0] : null;
+  const scopeText = !scope ? '' : scope.rack
+    ? `Showing rack ${scoped?.racks[0]?.name ?? ''} only`
+    : `Showing ${scoped?.row ? `row ${scoped.row.name} in ${scoped.room.name}` : 'unassigned racks'} only`;
   container.replaceChildren(
-    ...sortedRacks(ctx.site).map((rack) => drawRack(rack, byRack.get(rack.id) || [], ctx))
+    scope ? h('p', { class: 'scope-bar' }, h('span', { text: scopeText }), h('button', { type: 'button', class: 'small', text: 'Show all racks', onclick: () => ctx.onScope(null) })) : '',
+    ...groups.map((group) =>
+      h('section', { class: 'rack-row' },
+        named ? h('h2', { class: 'rack-row-title', text: group.row ? `${group.room.name} · ${group.row.name}` : 'Unassigned' }) : null,
+        h('div', { class: 'rack-line' }, group.racks.map((rack) => drawRack(rack, byRack.get(rack.id) || [], { ...ctx, lazy })))))
   );
 }

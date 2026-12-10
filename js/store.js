@@ -22,7 +22,9 @@ export function createStore(config, { persist = () => {} } = {}) {
     dirty: false, // changes not yet downloaded
     selected: null, // { type: 'device' | 'rack' | 'template', id }
     query: '', // search text
-    view: 'racks', // 'racks' | 'cables' | 'explorer'
+    view: 'racks', // 'floor' | 'racks' | 'cables' | 'explorer'
+    face: 'front', // which face of the racks is shown: 'front' | 'rear'
+    scope: null, // limit the rack view to {row: id|null} or {rack: id}; null shows every rack
     cableMode: 'selected', // which cables the rack view draws: 'all' | 'selected' | 'hidden'
     explorer: { focus: null, shown: [] }, // device the cabling explorer is centred on, and extras brought on screen
     cabling: null, // the end a new cable starts from, while its other end is being chosen
