@@ -126,6 +126,48 @@ opening `index.html` by double-click will not work. Any static server does:
 python3 -m http.server 8000
 ```
 
+### 2.4 Opening a layout by address
+
+So that other pages and scripts can link straight to a layout, the page's own
+address can say what to load. The page file may be renamed; only the query
+matters.
+
+| Address | Loads |
+|---|---|
+| `?load=file.json` | `file.json` beside the page |
+| `?load=path/to/file.json` | relative to the page's directory |
+| `?load=/path/to/file.json` | from the web root |
+| `?load=path/to/directory/` | `site.json` in that directory |
+| `?load=https://host/api/a/b/c` | whatever JSON that address returns |
+
+- The value is resolved the way a link on the page would be. Any host is
+  allowed; there is deliberately no same-host restriction. (A browser will
+  only let the page read another host's answer if that host permits it.)
+- A value with no trailing slash that does not return JSON is tried again as
+  a directory (`<value>/site.json`), so `?load=path/to/directory` works.
+- With `?load=` the page's own `site.json` is not used. If the load fails, an
+  error names the address and the page starts empty (or with this browser's
+  unsaved edits for that same address, if there are any); it never falls back
+  to a different layout.
+- There is one working copy per source: the page's own `site.json`, and one
+  for each loaded address. Edits to one never appear in another, and the
+  local-changes banner and conflict check (section 2.2) apply per source. A
+  layout that was only viewed leaves nothing in the browser's storage.
+- Download is named after the loaded file (`file.json`), or `site.json` when
+  the address was a directory or has no file name.
+- `config.json` is always read from beside the page.
+
+Other options, which combine with `?load=` or work without it:
+
+| Option | Effect |
+|---|---|
+| `?readonly=1` | No editing controls, as with `readOnly` in `config.json` |
+| `?view=racks`, `cables` or `explorer` | Opens in that view |
+| `?device=<name>` | Selects that device and scrolls to it; with `view=explorer`, explores it |
+| `?rack=<name>` | Selects that rack and scrolls to it |
+
+Devices and racks are matched by name (ignoring case), then hostname, then id.
+
 ## 3. Technology
 
 - **HTML, CSS and JavaScript ES modules**, loaded directly by the browser.

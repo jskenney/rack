@@ -3,8 +3,9 @@
 
 import { mergeConfig } from './config.js';
 import { downloadCsv, downloadJson } from './io/export.js';
-import { fetchOptionalJson, readJsonFile } from './io/load.js';
-import { clearWorking, loadWorking, saveWorking } from './io/working.js';
+import { fetchJson, fetchOptionalJson, readJsonFile } from './io/load.js';
+import { findByName, readAddress } from './io/source.js';
+import { clearWorking, loadWorking, saveWorking, setWorkingSource } from './io/working.js';
 import {
   addDevice, addRack, cablesOf, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
@@ -42,7 +43,10 @@ const el = Object.fromEntries(
 );
 
 let store;
-let published = null; // { json, info: {revision, modified} } when site.json exists
+let published = null; // { json, info: {revision, modified} } when the layout to start from was found
+let publishedName = 'site.json'; // what that layout is called in messages: site.json, or the ?load= value
+let downloadName = 'site.json';
+let loadedByAddress = false;
 let storageWarned = false;
 let scrollToSelection = false; // bring the selected device into view after the next render
 let lastMatches = [];
@@ -108,6 +112,9 @@ function persistNow() {
   persistTimer = null;
   const state = store.state;
   if (state.source === null) return clearWorking();
+  // A layout opened by address and not edited is not kept: every address has
+  // its own working copy, and merely looking at many must not fill the storage.
+  if (loadedByAddress && !state.dirty && published && (state.site.revision ?? 0) <= published.info.revision) return clearWorking();
   if (!saveWorking(state) && !storageWarned) {
     storageWarned = true;
     showMessage('This browser could not save your working copy. Download the layout to keep your changes.', 'warning');
@@ -161,7 +168,7 @@ function download() {
   const { site } = store.state;
   site.revision = (Number.isInteger(site.revision) ? site.revision : 0) + 1;
   site.modified = new Date().toISOString();
-  downloadJson(site);
+  downloadJson(site, downloadName);
   store.markSaved();
 }
 
@@ -169,14 +176,14 @@ function download() {
 function discard() {
   clearWorking();
   el.messages.replaceChildren();
-  if (published) store.setSite(parseSite(JSON.parse(published.json)).site, 'site.json', { base: published.info });
+  if (published) store.setSite(parseSite(JSON.parse(published.json)).site, publishedName, { base: published.info });
   else store.setSite(emptySite(), null);
 }
 
 async function confirmDiscard() {
   const ok = await confirmAction(
     'Discard local changes?',
-    published ? 'The layout will go back to the published site.json.' : 'The layout will be cleared.',
+    published ? `The layout will go back to the published ${publishedName}.` : 'The layout will be cleared.',
     'Discard'
   );
   if (ok) discard();
@@ -186,7 +193,7 @@ async function confirmDiscard() {
 async function chooseStartingLayout() {
   const stored = loadWorking();
   const work = stored && parseSite(stored.site).ok ? stored : null;
-  const usePublished = () => published && adoptSite(JSON.parse(published.json), 'site.json');
+  const usePublished = () => published && adoptSite(JSON.parse(published.json), publishedName);
   const useWork = () => store.setSite(work.site, work.source || 'Working copy', { dirty: work.dirty, base: work.base ?? null });
   const localActions = [
     { label: 'Download', run: download },
@@ -205,7 +212,7 @@ async function chooseStartingLayout() {
       text: 'You have local changes, and the published layout has also changed since you started. Nothing is merged automatically.',
       details: [
         `Your local changes — last edited ${when(work.savedAt)}`,
-        `Published site.json — revision ${published.info.revision}, ${when(published.info.modified)}`,
+        `Published ${publishedName} — revision ${published.info.revision}, ${when(published.info.modified)}`,
       ],
       actions: [
         { label: 'Use published layout', value: 'published' },
@@ -229,7 +236,7 @@ async function chooseStartingLayout() {
   if ((work.site.revision ?? 0) > published.info.revision) {
     useWork();
     return showMessage(
-      `This layout (revision ${work.site.revision}) is newer than the published site.json (revision ${published.info.revision}). Replace site.json on the server to publish it.`,
+      `This layout (revision ${work.site.revision}) is newer than the published ${publishedName} (revision ${published.info.revision}). Replace it on the server to publish it.`,
       'warning',
       { actions: [{ label: 'Use published layout', run: discard }] }
     );
@@ -568,7 +575,7 @@ function render(state) {
   if (document.activeElement !== el.siteName) el.siteName.value = site.name || '';
   el.source.textContent = source || '';
   el.saveState.hidden = !hasLayout;
-  el.saveState.textContent = dirty ? 'Unsaved local changes' : source === 'site.json' ? 'Published layout' : 'No unsaved changes';
+  el.saveState.textContent = dirty ? 'Unsaved local changes' : source === publishedName && published ? 'Published layout' : 'No unsaved changes';
   el.saveState.classList.toggle('dirty', dirty);
   el.undo.disabled = !state.canUndo;
   el.redo.disabled = !state.canRedo;
@@ -669,7 +676,8 @@ function render(state) {
 
   if (scrollToSelection) {
     scrollToSelection = false;
-    const target = selected && el.racks.querySelector(`svg.device[data-device="${CSS.escape(selected.id)}"]`);
+    const target = selected && el.racks.querySelector(
+      selected.type === 'rack' ? `svg.rack-svg[data-rack="${CSS.escape(selected.id)}"]` : `svg.device[data-device="${CSS.escape(selected.id)}"]`);
     target?.scrollIntoView({ block: 'center', inline: 'center' });
   }
   if (focusField && !el.inspector.contains(document.activeElement)) {
@@ -826,13 +834,56 @@ function wireControls() {
   window.addEventListener('pagehide', () => persistTimer && persistNow());
 }
 
+/**
+ * Fetch the layout named by ?load=. A failure is reported and never falls
+ * back to the page's own site.json, so a broken link cannot quietly show a
+ * different layout.
+ */
+async function loadFromAddress({ load, loadGiven }) {
+  if (!load) return { status: 'error', error: `"${loadGiven}" in ?load= is not an address this page can load.` };
+  let result = await fetchJson(load.url);
+  let tried = load.url;
+  if (result.status !== 'ok' && result.notJson && load.fallback) {
+    // No trailing slash, and not JSON: it may be a directory holding a site.json.
+    const inside = await fetchJson(load.fallback);
+    if (inside.status === 'ok') result = inside;
+    else tried = `${load.url} (or ${load.fallback})`;
+  }
+  if (result.status === 'ok') return result;
+  return { status: 'error', error: `Could not load ${tried}: ${result.error}.` };
+}
+
+/** Apply ?view=, ?device= and ?rack= once the layout is in place. */
+function openFromAddress({ view, device, rack }) {
+  const { site } = store.state;
+  const foundDevice = device ? findByName(site.devices, device) : null;
+  const foundRack = rack ? findByName(site.racks, rack) : null;
+  if (device && !foundDevice) warn(`No device is named "${device}".`);
+  if (rack && !foundRack) warn(`No rack is named "${rack}".`);
+  if (view === 'explorer' && foundDevice) return explore(foundDevice.id);
+  if (view) store.set({ view });
+  if (view && view !== 'racks') return;
+  if (foundDevice || foundRack) {
+    scrollToSelection = true;
+    store.select(foundDevice ? { type: 'device', id: foundDevice.id } : { type: 'rack', id: foundRack.id });
+  }
+}
+
 async function start() {
+  const address = readAddress(location.href);
+  if (address.load) {
+    publishedName = address.load.label;
+    downloadName = address.load.filename;
+    setWorkingSource(address.load.url);
+    loadedByAddress = true;
+  }
   const [configResult, siteResult] = await Promise.all([
     fetchOptionalJson('config.json'),
-    fetchOptionalJson('site.json'),
+    address.loadGiven !== null ? loadFromAddress(address) : fetchOptionalJson('site.json'),
   ]);
 
   const { config, warnings } = mergeConfig(configResult.status === 'ok' ? configResult.data : null);
+  if (address.readOnly) config.readOnly = true;
   if (config.theme === 'light' || config.theme === 'dark') document.documentElement.dataset.theme = config.theme;
 
   store = createStore(config, { persist: persistSoon });
@@ -847,10 +898,11 @@ async function start() {
     const json = JSON.stringify(siteResult.data);
     const parsed = parseSite(siteResult.data);
     if (parsed.ok) published = { json, info: infoOf(parsed.site) };
-    else showMessage(`site.json could not be loaded. ${parsed.errors.slice(0, 5).join(' ')}`);
+    else showMessage(`${publishedName} could not be loaded. ${parsed.errors.slice(0, 5).join(' ')}`);
   }
 
   await chooseStartingLayout();
+  openFromAddress(address);
   render(store.state);
 }
 

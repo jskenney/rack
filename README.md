@@ -57,6 +57,18 @@ Neither file is part of this repository. Examples to copy from are in
 | `site.minimal.example.json` | The least a layout can contain |
 | `config.example.json` | Every config key with its default value |
 
+## Linking to a layout
+
+Other pages can open a specific layout through the address:
+
+- `?load=file.json`, `?load=path/to/file.json`, `?load=/path/to/file.json`
+- `?load=path/to/directory/` loads `site.json` from that directory
+- `?load=https://host/api/layout` loads whatever JSON that address returns
+- `?readonly=1` hides the editing controls
+- `?view=explorer&device=web-01`, `?view=cables`, `?rack=A1`, `?device=web-01`
+
+Each loaded address keeps its own unsaved edits in the browser.
+
 ## Running locally
 
 Browsers will not load the app from a `file://` URL. Serve the directory:

@@ -4,6 +4,7 @@ import './edit.test.js';
 import './cables.test.js';
 import './detail.test.js';
 import './examples.test.js';
+import './source.test.js';
 
 const list = document.getElementById('results');
 let failed = 0;
