@@ -3,6 +3,7 @@
 // The loaded object is kept as-is apart from filling in missing collections,
 // so any property this version does not know about survives a round trip.
 
+import { warrantyState } from './search.js';
 import { cableAt, endLabel, mismatch, portOf } from './cables.js';
 import { powerIssues } from './power.js';
 import { devicesOverlap, deviceHeight, isRacked, isZeroU, rackHeight } from './placement.js';
@@ -85,6 +86,15 @@ export function parseSite(data) {
  */
 export function findIssues(site, config) {
   const issues = [];
+  const warn = config.warrantyWarnDays;
+  if (warn > 0) {
+    for (const d of site.devices) {
+      if (d.status === 'retired') continue;
+      const w = warrantyState(d, warn);
+      if (w?.state === 'expired') issues.push({ message: `${d.name}: warranty ended ${d.warrantyEnds}.`, device: d.id, notice: true });
+      else if (w?.state === 'soon') issues.push({ message: `${d.name}: warranty ends in ${w.days} day${w.days === 1 ? '' : 's'} (${d.warrantyEnds}).`, device: d.id, notice: true });
+    }
+  }
   const racks = new Map(site.racks.map((r) => [r.id, r]));
   const devices = new Map(site.devices.map((d) => [d.id, d]));
   const byRack = new Map();

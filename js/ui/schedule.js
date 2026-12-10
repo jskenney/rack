@@ -56,7 +56,7 @@ export function scheduleCsv(site, config) {
  * @param {{site: object, config: object, selected: object|null, query: string,
  *          onSelect: (selection: object) => void, onExport: () => void, rerender: () => void}} ctx
  */
-export function renderSchedule(container, { site, config, selected, query, onSelect, onExport, rerender }) {
+export function renderSchedule(container, { site, config, selected, query, onSelect, onExport, onLabels, rerender }) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
   const rows = cableRows(site, config)
@@ -84,6 +84,7 @@ export function renderSchedule(container, { site, config, selected, query, onSel
       h('h2', { text: 'Cable schedule' }),
       h('span', { class: 'hint', text: words.length ? `${rows.length} of ${total} cables match the search` : `${total} cable${total === 1 ? '' : 's'}` }),
       h('span', { class: 'spacer' }),
+      h('button', { type: 'button', text: 'Print labels', disabled: rows.length === 0, title: 'Two labels for each cable listed, one per end', onclick: () => onLabels(rows.map((r) => r.id)) }),
       h('button', { type: 'button', text: 'Export CSV', disabled: total === 0, onclick: onExport })
     ),
     total === 0

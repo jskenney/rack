@@ -159,7 +159,7 @@ function drawDevice(device, y, ctx) {
     .filter(Boolean)
     .join('\n');
 
-  const select = () => onSelect({ type: 'device', id: device.id });
+  const select = (e) => onSelect({ type: 'device', id: device.id }, e);
   // A nested <svg> clips its content, which keeps long labels inside the device.
   return s(
     'svg',
@@ -176,7 +176,7 @@ function drawDevice(device, y, ctx) {
       'data-device': device.id,
       onclick: (e) => {
         e.stopPropagation();
-        select();
+        select(e);
       },
       onkeydown: (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -205,10 +205,10 @@ function drawDevice(device, y, ctx) {
 function drawStrip(device, x, height, ctx) {
   const { config, onSelect, matchIds, cablingFromId } = ctx;
   const kind = kindOf(config, device);
-  const selected = ctx.selectedId === device.id;
+  const selected = ctx.selectedId === device.id || ctx.multiIds.has(device.id);
   const dim = matchIds && !matchIds.has(device.id);
   const tooltip = [device.name, device.role, `Zero-U, ${device.mount} side`, device.alert?.text].filter(Boolean).join('\n');
-  const select = () => onSelect({ type: 'device', id: device.id });
+  const select = (e) => onSelect({ type: 'device', id: device.id }, e);
   return s(
     'svg',
     {
@@ -216,7 +216,7 @@ function drawStrip(device, x, height, ctx) {
       class: `device zero-u kind-${kind.id}${device.status === 'planned' ? ' planned' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
       tabindex: 0, role: 'button', 'aria-label': tooltip.replaceAll('\n', ', '), 'aria-pressed': selected ? 'true' : 'false',
       'data-device': device.id,
-      onclick: (e) => { e.stopPropagation(); select(); },
+      onclick: (e) => { e.stopPropagation(); select(e); },
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } },
     },
     s('title', { text: tooltip }),
@@ -272,7 +272,7 @@ function drawRack(rack, devices, ctx) {
       const height = deviceHeight(device);
       if (device.u < 1 || device.u + height - 1 > units) continue; // reported in Issues
       svg.append(
-        drawDevice(device, yOf(device.u, height), { ...ctx, selected: ctx.selectedId === device.id })
+        drawDevice(device, yOf(device.u, height), { ...ctx, selected: ctx.selectedId === device.id || ctx.multiIds.has(device.id) })
       );
     }
   };
@@ -377,7 +377,7 @@ export function renderRacks(container, ctx) {
     if (!byRack.has(device.rack)) byRack.set(device.rack, []);
     byRack.get(device.rack).push(device);
   }
-  ctx = { ...ctx, zeroU };
+  ctx = { ...ctx, zeroU, multiIds: ctx.multiIds || new Set() };
   let groups = rackGroups(site);
   if (scope?.racks) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => scope.racks.includes(r.id)) })).filter((g) => g.racks.length);
   else if (scope?.rack) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => r.id === scope.rack) })).filter((g) => g.racks.length);

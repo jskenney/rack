@@ -23,6 +23,7 @@ export function createStore(config, { persist = () => {} } = {}) {
     dirty: false, // changes not yet downloaded
     pending: emptyPending(), // first values of everything edited since the last save, for the change history
     selected: null, // { type: 'device' | 'rack' | 'template', id }
+    multi: [], // ids of devices selected together, for bulk edits (two or more)
     query: '', // search text
     view: 'racks', // 'floor' | 'racks' | 'cables' | 'explorer'
     face: 'front', // which face of the racks is shown: 'front' | 'rear'
@@ -45,6 +46,7 @@ export function createStore(config, { persist = () => {} } = {}) {
   };
 
   const dropStaleSelection = () => {
+    state.multi = state.multi.filter((id) => state.site.devices.some((d) => d.id === id));
     const sel = state.selected;
     if (!sel) return;
     const list =
@@ -78,6 +80,7 @@ export function createStore(config, { persist = () => {} } = {}) {
       state.base = base;
       state.dirty = dirty;
       state.selected = null;
+      state.multi = [];
       state.cabling = null;
       undoStack.length = 0;
       redoStack.length = 0;
@@ -117,6 +120,7 @@ export function createStore(config, { persist = () => {} } = {}) {
     },
     select(selection) {
       state.selected = selection;
+      state.multi = [];
       notify();
     },
     /** Change view-only state (anything that is not part of the layout). */

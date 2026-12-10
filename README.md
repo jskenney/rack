@@ -81,6 +81,24 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   estimated length (up the rack, across the rack tops along the floor grid,
   down again, plus slack), in its details and in the Cables view and CSV.
   Adjust the allowances with `measure` in `config.json`.
+- **Filters:** the ⏷ button beside the search box filters by kind, status,
+  rack, owner, tag, warranty or missing details. Filters are plain text in the
+  search box, so they can be typed too: `status:failed`, `kind:switch`,
+  `tag:prod`, `rack:108`, `owner:"ops team"`, `warranty:expired`,
+  `warranty:90` (ends within 90 days), `no:serial`, `has:alert`.
+- **Select several devices:** Ctrl+click or Shift+click devices, use "Select
+  all N matches" under the search box, or select a rack and press Ctrl+A. The
+  details panel then sets status, kind, owner, tags and warranty date on all of
+  them, or unracks, deletes, copies or prints labels for them.
+- **Copy and paste:** Ctrl+C copies the selected devices and the cables
+  between them; Ctrl+V pastes them beside the originals, or into the rack you
+  select first. Serials, addresses, hostnames and status are not copied.
+  **Duplicate rack** in a rack's details copies a whole rack.
+- **Labels:** "Print labels" in the Cables view prints two labels per cable
+  listed, one for each end; "Label" on a device, or "Print labels" on a
+  multi-selection, prints device labels. Three sizes; text only.
+- **Warranty:** a device whose warranty has ended, or ends within
+  `warrantyWarnDays` (60; 0 turns it off), is listed under Issues.
 - **History** (bottom right) lists what changed, save by save: devices added,
   removed, moved and edited, cables, racks. Each save adds one entry to the
   layout JSON; edits you undo leave no trace. A device's details show the

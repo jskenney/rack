@@ -148,6 +148,87 @@ function stripComponentSerials(obj) {
 }
 
 /** Create a template from a device and link the device to it. */
+/**
+ * A copy of some devices to paste later: the devices, the nodes of any
+ * chassis among them, and the cables that run between them.
+ */
+export function copyDevices(site, ids) {
+  const wanted = new Set(ids);
+  for (const d of site.devices) if (wanted.has(d.chassis)) wanted.add(d.id);
+  const devices = site.devices.filter((d) => wanted.has(d.id));
+  const cables = site.cables.filter((c) => wanted.has(c.a.device) && wanted.has(c.b.device));
+  return structuredClone({ devices, cables });
+}
+
+/**
+ * Add copies of copied devices. Serials, addresses and other one-per-unit
+ * details are left behind; the cables between them come along.
+ * With `rackId`, racked devices go into that rack: at the same units when
+ * `keepPositions` is set and they are free, else the first place each fits.
+ * Whatever cannot be placed is added as unracked.
+ * @returns {object[]} the new devices
+ */
+export function pasteDevices(site, config, clip, { rackId = null, keepPositions = false, suffix = ' copy' } = {}) {
+  const rack = rackId ? find(site.racks, rackId) : null;
+  const ids = new Map();
+  const made = [];
+  for (const original of clip.devices) {
+    const copy = structuredClone(original);
+    const where = { rack: copy.rack, u: copy.u, mount: copy.mount, chassis: copy.chassis, bay: copy.bay };
+    for (const key of UNIQUE_FIELDS) delete copy[key];
+    for (const key of ['rack', 'u', 'mount']) delete copy[key];
+    if (copy.motherboard) delete copy.motherboard.serial;
+    for (const list of COMPONENT_LISTS) for (const item of copy[list] || []) delete item.serial;
+    copy.name = `${original.name}${suffix}`;
+    copy.id = newId('d');
+    ids.set(original.id, copy.id);
+    site.devices.push(copy);
+    made.push([copy, where]);
+  }
+  for (const [copy, where] of made) {
+    if (where.chassis && ids.has(where.chassis)) {
+      copy.chassis = ids.get(where.chassis); // a node stays in its (copied) chassis
+      copy.bay = where.bay;
+      continue;
+    }
+    const target = rack ?? (keepPositions ? null : find(site.racks, where.rack));
+    if (!target) continue;
+    if (where.mount && !Number.isInteger(where.u)) {
+      mountZeroU(site, copy.id, target.id, where.mount);
+      continue;
+    }
+    if (!Number.isInteger(where.u)) continue;
+    const size = { height: deviceHeight(copy), face: deviceFace(copy), ignoreId: copy.id };
+    const u = keepPositions && fits(site, config, target, { ...size, u: where.u }) ? where.u : firstFit(site, config, target, size);
+    if (u != null) placeDevice(site, config, copy.id, target.id, u);
+  }
+  for (const cable of clip.cables) {
+    const copy = structuredClone(cable);
+    copy.id = newId('c');
+    copy.a.device = ids.get(cable.a.device);
+    copy.b.device = ids.get(cable.b.device);
+    delete copy.breakout; // legs of a breakout are not copied as one
+    site.cables.push(copy);
+  }
+  return made.map(([copy]) => copy);
+}
+
+/** A second rack like this one: same size, devices at the same units, and the cables among them. */
+export function duplicateRack(site, config, rackId) {
+  const rack = find(site.racks, rackId);
+  if (!rack) return null;
+  const names = new Set(site.racks.map((r) => r.name));
+  let name = `${rack.name} copy`;
+  for (let n = 2; names.has(name); n++) name = `${rack.name} copy ${n}`;
+  const copy = { ...structuredClone(rack), id: newId('r'), name };
+  delete copy.col;
+  delete copy.order;
+  site.racks.push(copy);
+  const clip = copyDevices(site, site.devices.filter((d) => d.rack === rack.id).map((d) => d.id));
+  pasteDevices(site, config, clip, { rackId: copy.id, keepPositions: true, suffix: '' });
+  return copy;
+}
+
 export function saveAsTemplate(site, deviceId) {
   const device = find(site.devices, deviceId);
   if (!device) return null;

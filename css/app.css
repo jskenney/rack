@@ -2409,3 +2409,98 @@ details.inspector-section details.inspector-section {
 
 .aisle-tag.aisle-cold { color: #2563eb; }
 .aisle-tag.aisle-hot { color: #dc2626; }
+
+/* ---- filters, multi-select, labels ---- */
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.search-results .select-all {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.bulk-list {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.bulk-list button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.label-dialog {
+  width: min(760px, 94vw);
+}
+
+.label-preview {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 10px 0;
+  padding: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.label-sheet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2mm;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 1mm 1.5mm;
+  border: 0.2mm solid #999;
+  border-radius: 1mm;
+  background: #fff;
+  color: #000;
+  font-size: 8pt;
+  line-height: 1.15;
+  break-inside: avoid;
+}
+
+.label strong {
+  font-size: 1.15em;
+}
+
+.label span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.size-small .label { width: 38mm; height: 13mm; font-size: 6pt; }
+.size-medium .label { width: 50mm; height: 25mm; }
+.size-large .label { width: 70mm; height: 36mm; font-size: 10pt; }
+
+#label-print {
+  display: none;
+}
+
+@media print {
+  body.printing-labels > *:not(#label-print) {
+    display: none !important;
+  }
+
+  body.printing-labels #label-print {
+    display: flex;
+  }
+}
+
+.search[hidden] {
+  display: none;
+}

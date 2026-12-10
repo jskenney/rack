@@ -872,6 +872,26 @@ one pattern, IPMI at `https://{ipmi}/`.
   placed in a room or the racks are in different rooms. It does not replace
   the recorded `length`.
 
+### 5.17 Day-to-day conveniences
+
+- **Filters** — `key:value` terms in the search box, combined with plain
+  words: `kind`, `status`, `owner`, `tag`, `rack`, `model`, `make`, `role`,
+  `warranty` (`expired`, `soon`, a number of days, `ok`, `none`), `has` and
+  `no` (`serial`, `ip`, `alert`, `ports`, `cables`, `warranty`, `owner`,
+  `model`, `tag`, `power`, `weight`, `hostname`). A dialog composes them.
+- **Multi-selection** — `multi` in the view state (not saved): two or more
+  device ids. The details panel becomes a bulk form. Devices are still
+  dragged one at a time.
+- **Copy and paste** — the copy holds the devices, the nodes of any chassis
+  among them, and the cables between them; it lives for the page visit.
+  Pasting strips one-per-unit fields as Duplicate does, and places each device
+  in the first space it fits (the selected rack, else its original rack).
+  Breakout groupings are not copied. Duplicate rack keeps exact positions.
+- **Labels** — a print-only sheet of fixed-size text labels; cable labels come
+  in pairs, each naming its own end first. No barcodes.
+- **Warranty notices** — issues for warranties ended or ending within
+  `warrantyWarnDays`; retired devices are skipped.
+
 ## 6. Scale
 
 The target is hundreds of racks and thousands of devices in one file, while

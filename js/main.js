@@ -8,7 +8,7 @@ import { fetchJson, fetchOptionalJson, readJsonFile } from './io/load.js';
 import { findByName, readAddress } from './io/source.js';
 import { clearWorking, loadWorking, saveWorking, setWorkingSource } from './io/working.js';
 import {
-  addDevice, addRack, cablesOf, placeDevice, removeDevice, mountZeroU, templateProto, unrackDevice,
+  addDevice, addRack, cablesOf, copyDevices, duplicateRack, mountZeroU, pasteDevices, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
 import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
@@ -18,7 +18,8 @@ import { newId } from './model/ids.js';
 import { GENERICS } from './model/generics.js';
 import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
 import { emptySite, findIssues, parseSite } from './model/schema.js';
-import { searchDevices } from './model/search.js';
+import { parseQuery, searchDevices } from './model/search.js';
+import { cableLabels, deviceLabels, showLabels } from './ui/labels.js';
 import { traceCable } from './model/trace.js';
 import { createStore } from './store.js';
 import { drawCables as drawCableLayer } from './ui/cables.js';
@@ -599,13 +600,49 @@ async function finishCabling(targetId) {
 }
 
 /** A click on a device or cable: normally selects it, but completes a cable while cabling. */
-function selectOrConnect(selection) {
+function selectOrConnect(selection, event) {
   const { cabling } = store.state;
   if (cabling && selection?.type === 'device') {
     return cabling.kind ? drawClick(selection.id) : finishCabling(selection.id);
   }
   if (cabling?.kind) return; // while adding cables, clicks elsewhere do nothing
+  // Ctrl+click or Shift+click adds a device to, or takes it out of, a multi-selection.
+  if (selection?.type === 'device' && event && (event.ctrlKey || event.metaKey || event.shiftKey) && !cabling) {
+    const { selected, multi } = store.state;
+    const now = new Set(multi.length ? multi : selected?.type === 'device' ? [selected.id] : []);
+    if (now.has(selection.id)) now.delete(selection.id);
+    else now.add(selection.id);
+    return selectMany([...now]);
+  }
   store.select(selection);
+}
+
+/** Select several devices together (one or none falls back to an ordinary selection). */
+function selectMany(ids) {
+  if (ids.length < 2) return store.select(ids.length ? { type: 'device', id: ids[0] } : null);
+  store.set({ selected: null, multi: ids });
+}
+
+let clipboard = null; // devices copied with Ctrl+C, and the cables between them
+
+function copySelection(ids) {
+  const { site, selected, multi } = store.state;
+  const list = ids ?? (multi.length ? multi : selected?.type === 'device' ? [selected.id] : []);
+  if (!list.length) return false;
+  clipboard = copyDevices(site, list);
+  showMessage(`Copied ${plural(clipboard.devices.length, 'device')}${clipboard.cables.length ? ` and ${plural(clipboard.cables.length, 'cable')}` : ''}. Select a rack and press Ctrl+V to paste there, or just Ctrl+V to paste beside the originals.`, 'info', { timeout: 6000 });
+  return true;
+}
+
+function pasteClipboard() {
+  if (!clipboard) return false;
+  const { selected, config } = store.state;
+  let made = [];
+  store.change((draft) => { made = pasteDevices(draft, config, clipboard, { rackId: selected?.type === 'rack' ? selected.id : null }); });
+  const loose = made.filter((d) => !d.rack && !d.chassis).length;
+  selectMany(made.filter((d) => !d.chassis).map((d) => d.id));
+  showMessage(`Pasted ${plural(made.length, 'device')}${loose ? `; ${loose} did not fit and ${loose === 1 ? 'is' : 'are'} in the unracked list` : ''}.`, 'info', { timeout: 5000 });
+  return true;
 }
 
 /** Which cables the rack view shows, and which of them are emphasised. */
@@ -767,6 +804,23 @@ const actions = {
     svg._fill?.();
     downloadText(standaloneSvg(svg, { title: `Rack ${rack.name}${store.state.face === 'rear' ? ' (rear)' : ''}` }), `rack-${rack.name.replace(/[^\w.-]+/g, '_')}.svg`, 'image/svg+xml');
   },
+  copy: (ids) => copySelection(ids),
+  deviceLabels(ids) {
+    const { site } = store.state;
+    showLabels({ title: 'Device labels', labels: deviceLabels(site, ids.map((id) => site.devices.find((d) => d.id === id)).filter(Boolean)) });
+  },
+  duplicateRack(rackId) {
+    let copy;
+    store.change((draft) => { copy = duplicateRack(draft, store.state.config, rackId); });
+    if (copy) store.select({ type: 'rack', id: copy.id });
+  },
+  async deleteDevices(ids) {
+    const { site } = store.state;
+    const cables = site.cables.filter((c) => ids.includes(c.a.device) || ids.includes(c.b.device));
+    const ok = await confirmAction(`Delete ${plural(ids.length, 'device')}?`,
+      cables.length ? `${plural(cables.length, 'cable')} attached to them will also be deleted.` : 'This can be undone with Ctrl+Z.', 'Delete');
+    if (ok) store.change((draft) => { for (const id of ids) removeDevice(draft, id); });
+  },
   addUnracked(proto) {
     let device;
     store.change((draft) => { device = addDevice(draft, proto); });
@@ -890,6 +944,7 @@ function render(state) {
   const searching = query.trim() !== '';
   el.searchResults.replaceChildren(
     ...(searching && lastMatches.length === 0 ? [h('li', { class: 'no-results', text: 'No devices match.' })] : []),
+    ...(lastMatches.length > 1 ? [h('li', null, h('button', { type: 'button', class: 'select-all', text: `Select all ${lastMatches.length} matches`, title: 'Select them together, to edit, copy, label or delete as a group', onclick: () => { const ids = lastMatches.map((d) => d.id); el.search.blur(); store.set({ view: 'racks', scope: null }); selectMany(ids); } }))] : []),
     ...lastMatches.slice(0, 50).map((d) => {
       const where = locationText(site, d);
       return h('li', null, h('button', { type: 'button', onclick: () => pickResult(d.id) },
@@ -911,6 +966,7 @@ function render(state) {
       ? new Set(lastMatches.map((d) => d.id))
       : view.focus.size > 1 && state.cableMode === 'selected' && !state.cabling ? view.focus : null,
     selectedId: selected?.type === 'device' ? selected.id : null,
+    multiIds: new Set(state.multi),
     selectedRackId: selected?.type === 'rack' ? selected.id : null,
     onSelect: selectOrConnect,
     cablingFromId: state.cabling?.from?.device ?? null,
@@ -939,10 +995,11 @@ function render(state) {
       site: shown, config, selected, query,
       onSelect: store.select,
       onExport: () => downloadCsv(scheduleCsv(shown, config), power ? 'power-cables.csv' : 'cables.csv'),
+      onLabels: (ids) => showLabels({ title: 'Cable labels', size: 'small', labels: cableLabels(shown, ids.map((id) => shown.cables.find((c) => c.id === id)).filter(Boolean)) }),
       rerender: store.refresh,
     });
   }
-  renderInspector(el.inspector, { site, config, selected, editable, actions });
+  renderInspector(el.inspector, { site, config, selected, multi: state.multi, editable, actions });
   renderInventory(el.inventory, {
     site, config, selected, palette: palette(),
     editable: editable && hasLayout && inRacks,
@@ -1129,6 +1186,33 @@ function wireControls() {
   el.racks.addEventListener('pointerover', (e) => hover(e.target.closest?.('svg.device')?.dataset.device ?? null));
   el.racks.addEventListener('pointerleave', () => hover(null));
   el.search.addEventListener('input', () => store.setQuery(el.search.value));
+  $('filter-button').addEventListener('click', async () => {
+    const { site, config } = store.state;
+    const uniq = (list) => [...new Set(list.filter(Boolean).map(String))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const opts = (first, list) => [{ value: '', label: first }, ...list.map((v) => (Array.isArray(v) ? { value: v[0], label: v[1] } : { value: v, label: v }))];
+    const current = Object.fromEntries(parseQuery(el.search.value).filters.map((f) => [f.key, f.value]));
+    const values = await formDialog({
+      title: 'Filter devices',
+      text: 'Devices that do not match are dimmed, and the matches are listed under the search box. Filters can also be typed, for example status:failed tag:prod.',
+      submitLabel: 'Filter',
+      fields: [
+        { name: 'kind', label: 'Kind', value: current.kind, options: opts('Any', config.kinds.map((k) => [k.id, k.label])) },
+        { name: 'status', label: 'Status', value: current.status, options: opts('Any', [...config.statuses.map((x) => [x.id, x.label]), ['none', 'None recorded']]) },
+        { name: 'rack', label: 'Rack', value: current.rack, options: opts('Any', [...uniq(site.racks.map((r) => r.name)).map((n) => [n.toLowerCase(), n]), ['none', 'Unracked']]) },
+        { name: 'owner', label: 'Owner', value: current.owner, options: opts('Any', uniq(site.devices.map((d) => d.owner)).map((n) => [n.toLowerCase(), n])) },
+        { name: 'tag', label: 'Tag', value: current.tag, options: opts('Any', uniq(site.devices.flatMap((d) => d.tags || [])).map((n) => [n.toLowerCase(), n])) },
+        { name: 'warranty', label: 'Warranty', value: current.warranty, options: opts('Any', [['expired', 'Ended'], ['soon', `Ends within ${config.warrantyWarnDays || 60} days`], ['365', 'Ends within a year'], ['ok', 'Still covered'], ['none', 'No date recorded']]) },
+        { name: 'no', label: 'Missing', value: current.no, options: opts('—', [['serial', 'Serial number'], ['ip', 'IP address'], ['model', 'Model'], ['owner', 'Owner'], ['cables', 'Any cable'], ['power', 'Power draw'], ['weight', 'Weight']]) },
+      ],
+    });
+    if (!values) return;
+    const quote = (v) => (/\s/.test(v) ? `"${v}"` : v);
+    const words = parseQuery(el.search.value).words;
+    el.search.value = [...words, ...Object.entries(values).filter(([, v]) => v).map(([k, v]) => `${k}:${quote(v)}`)].join(' ');
+    store.set({ view: store.state.view === 'cables' ? 'racks' : store.state.view });
+    store.setQuery(el.search.value);
+    el.search.focus();
+  });
   el.search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && lastMatches.length) pickResult(lastMatches[0].id);
     if (e.key === 'Escape') {
@@ -1150,6 +1234,13 @@ function wireControls() {
       e.preventDefault();
       return store.redo();
     }
+    if (mod && !typing && canEdit() && e.key.toLowerCase() === 'c' && !String(getSelection()) && copySelection()) return e.preventDefault();
+    if (mod && !typing && canEdit() && e.key.toLowerCase() === 'v' && pasteClipboard()) return e.preventDefault();
+    if (mod && !typing && e.key.toLowerCase() === 'a' && store.state.view === 'racks' && store.state.selected?.type === 'rack') {
+      e.preventDefault();
+      const rackId = store.state.selected.id;
+      return selectMany(store.state.site.devices.filter((d) => d.rack === rackId).map((d) => d.id));
+    }
     if (typing || mod) return;
     if (e.key === '/') {
       e.preventDefault();
@@ -1167,6 +1258,10 @@ function wireControls() {
       e.preventDefault();
       const { id } = store.state.selected;
       return store.change((draft) => removeCable(draft, id));
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && store.state.multi.length > 1) {
+      e.preventDefault();
+      return actions.deleteDevices([...store.state.multi]);
     }
     if (store.state.view === 'racks' && e.key.startsWith('Arrow') && nudge(e.key, e.shiftKey)) return e.preventDefault();
     if ((e.key === 'Delete' || e.key === 'Backspace') && store.state.selected?.type === 'device') {

@@ -858,6 +858,7 @@ function deviceForm(device, site, config, actions) {
         device.status === 'planned'
           ? h('button', { type: 'button', class: 'primary', text: 'Mark as installed', title: 'This device is now in place: set its status to In service', onclick: () => edit((d) => { d.status = 'in-service'; }) })
           : null,
+        h('button', { type: 'button', text: 'Label', title: 'Print a label for this device', onclick: () => actions.deviceLabels([device.id]) }),
         h('button', { type: 'button', text: 'Duplicate', onclick: () => {
           let copy;
           change((draft) => { copy = duplicateDevice(draft, device.id); });
@@ -986,6 +987,7 @@ function rackForm(rack, site, config, actions) {
       'div',
       { class: 'form-actions' },
       h('button', { type: 'button', text: 'Save as SVG', title: 'Save a picture of this rack as it is shown', onclick: () => actions.saveRackSvg(rack.id) }),
+      h('button', { type: 'button', text: 'Duplicate rack', title: 'A second rack with copies of these devices at the same positions, and the cables among them', onclick: () => actions.duplicateRack(rack.id) }),
       h('button', { type: 'button', class: 'danger', text: 'Delete rack', onclick: async () => {
         const ok = count === 0 || await confirmAction(
           `Delete rack ${rack.name}?`,
@@ -1003,7 +1005,58 @@ function rackForm(rack, site, config, actions) {
  * @param {{site: object, config: object, selected: object|null, editable: boolean,
  *          actions: object}} ctx
  */
-export function renderInspector(container, { site, config, selected, editable, actions }) {
+/** Changes applied to every device of a multi-selection at once. */
+function bulkForm(devices, site, config, actions) {
+  const ids = devices.map((d) => d.id);
+  const each = (fn) => actions.change((draft) => { for (const d of draft.devices) if (ids.includes(d.id)) fn(d, draft); });
+  const common = (key) => (devices.every((d) => (d[key] ?? '') === (devices[0][key] ?? '')) ? devices[0][key] ?? '' : null);
+  const mixed = [['\u0000', '(mixed — leave as they are)']];
+  const pick = (name, key, options) => {
+    const value = common(key);
+    return select(name, value ?? '\u0000', [...(value === null ? mixed : []), ...options], (v) => v !== '\u0000' && each((d) => setOrDelete(d, key, v || null)));
+  };
+  const tags = [...new Set(devices.flatMap((d) => d.tags || []))].sort();
+  return h(
+    'form',
+    { class: 'form', onsubmit: (e) => e.preventDefault() },
+    h('p', { class: 'hint', text: 'Changes here apply to every selected device. Ctrl+click or Shift+click a device to add or remove it.' }),
+    row('Status', pick('bulk-status', 'status', [['', '—'], ...config.statuses.map((x) => [x.id, x.label])])),
+    row('Kind', pick('bulk-kind', 'kind', config.kinds.map((k) => [k.id, k.label]))),
+    row('Owner', textInput('bulk-owner', common('owner') ?? '', (v) => each((d) => setOrDelete(d, 'owner', v)), { placeholder: common('owner') === null ? '(mixed)' : '' })),
+    row('Add tag', textInput('bulk-tag', '', (v) => v && each((d) => { d.tags = [...new Set([...(d.tags || []), ...v.split(',').map((t) => t.trim()).filter(Boolean)])]; }), { placeholder: 'Type a tag, press Enter' })),
+    tags.length
+      ? row('Remove tag', select('bulk-untag', '', [['', 'Choose…'], ...tags.map((t) => [t, t])], (tag) => tag && each((d) => {
+          const left = (d.tags || []).filter((t) => t !== tag);
+          setOrDelete(d, 'tags', left.length ? left : null);
+        })))
+      : null,
+    row('Warranty ends', textInput('bulk-warranty', common('warrantyEnds') ?? '', (v) => each((d) => setOrDelete(d, 'warrantyEnds', v)), { type: 'date' })),
+    h(
+      'div',
+      { class: 'form-actions' },
+      h('button', { type: 'button', text: 'Copy', title: 'Copy these devices and the cables between them (Ctrl+C), then paste with Ctrl+V', onclick: () => actions.copy(ids) }),
+      h('button', { type: 'button', text: 'Print labels', onclick: () => actions.deviceLabels(ids) }),
+      h('button', { type: 'button', text: 'Unrack', onclick: () => each((d, draft) => unrackDevice(draft, d.id)) }),
+      h('button', { type: 'button', class: 'danger', text: `Delete ${devices.length}`, onclick: () => actions.deleteDevices(ids) })
+    ),
+    h('ul', { class: 'bulk-list' }, devices.slice(0, 40).map((d) =>
+      h('li', null, h('button', { type: 'button', class: 'link', text: d.name, title: 'Select only this device', onclick: () => actions.select({ type: 'device', id: d.id }) }),
+        h('span', { class: 'hint', text: ` ${locationText(site, d)}` }))),
+      devices.length > 40 ? h('li', { class: 'hint', text: `…and ${devices.length - 40} more` }) : null)
+  );
+}
+
+export function renderInspector(container, { site, config, selected, multi = [], editable, actions }) {
+  const many = multi.map((id) => site.devices.find((d) => d.id === id)).filter(Boolean);
+  if (many.length > 1) {
+    container.hidden = false;
+    return container.replaceChildren(
+      h('button', { class: 'icon-button close', type: 'button', 'aria-label': 'Close details', onclick: () => actions.select(null), text: '×' }),
+      h('h2', { class: 'inspector-title', text: `${many.length} devices selected` }),
+      editable ? bulkForm(many, site, config, actions)
+        : h('ul', { class: 'bulk-list' }, many.map((d) => h('li', { text: d.name })))
+    );
+  }
   const pick = (type, list) => selected?.type === type && list.find((x) => x.id === selected.id);
   const device = pick('device', site.devices);
   const rack = pick('rack', site.racks);

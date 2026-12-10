@@ -256,6 +256,7 @@
     "rowPitchM": 1.2,
     "slackM": 0.5
   },
+  "warrantyWarnDays": 60,
   "historyLimit": 200,
   "links": [
     {
