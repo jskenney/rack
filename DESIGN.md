@@ -400,8 +400,8 @@ immediate neighbour.
 ### 4.8 Stretch items the model leaves room for
 
 - **Power:** `pdu` and `ups` kinds exist now as mountable devices. Later:
-  outlet groups (reusing the port-group structure), power cables, A/B feeds and
-  per-rack load totals. Zero-U vertical PDUs get a `mount: "side"` placement.
+  outlet groups (reusing the port-group structure), power cables, A/B feeds,
+  per-rack load totals, and a power explorer (section 5.6.2). Zero-U vertical PDUs get a `mount: "side"` placement.
 - **Multi-node chassis:** a `nodes` list on a device, each node with its own
   name, hardware and ports (the 8-node 3U grader chassis in the sample data).
   Until then such a chassis is one device with notes.
@@ -509,6 +509,46 @@ sections are: Identity, Placement, Asset, Hardware, Ports, Connections, Notes.
 - **Cable schedule:** a site-wide table of every cable, sortable and
   filterable, exportable as CSV for labelling and purchasing.
 
+### 5.6.1 Cable visibility
+
+A three-way control in the rack view sets which cables are drawn:
+
+- **All** — every cable in the layout.
+- **Selected** (default) — cables of the selected or hovered device, or the
+  run of the selected cable.
+- **Hidden** — none, including on hover.
+
+### 5.6.2 Cabling explorer
+
+A view for working on the connections of one device at port level. It sits
+beside *Racks* and *Cables*, and is also opened by *Explore cabling* on a
+device.
+
+- **What is shown:** the chosen device and every device cabled to it, each
+  drawn large with its individual ports, grouped as its port groups define and
+  labelled with port names. Cables are drawn port to port. A device cabled
+  without a port has a single device-level attachment point.
+- **Patch panels:** a panel the device connects through is shown, with front
+  and rear sides, and so is the device at the far end of the run.
+- **Moving a cable:** drag either end of a cable to any free port on any
+  device on screen. Occupied ports refuse the drop; a connector mismatch
+  warns but is allowed. Each move is one undo step.
+- **Adding and removing:** drag from a free port to another free port to add
+  a cable; select a cable to edit or delete it.
+- **Bringing devices in:** a search box adds any other device to the screen,
+  so a cable can be moved to a device not yet connected. Added devices stay
+  until removed or the explorer is pointed at a different device.
+- **Changing focus:** clicking another device's name makes it the centre.
+- **Layout:** the chosen device on the left, connected devices stacked on the
+  right in port order, scrolling when there are many.
+
+The explorer is written against "connectors on devices and links between
+them", filtered by kind, not against network ports specifically, so the
+**power explorer** (outlets, inlets and power cables; section 4.8) reuses it.
+
+Drawing individual ports is built for the explorer and reused by the rack
+view at high zoom (section 5.2).
+
 ### 5.7 Floor view
 
 For sites larger than fit on screen as elevations.
@@ -583,9 +623,12 @@ staying pleasant at three racks.
    templates, port groups, search.
 4. **Cabling.** Cables, cabling mode, connections table, patch panels and
    trace, cable schedule, compatibility warnings.
-5. **Scale and output.** Rooms and rows, floor view, front and rear faces,
+5. **Cabling explorer.** Cable visibility control (all, selected, hidden),
+   individually drawn ports, and the cabling explorer.
+6. **Scale and output.** Rooms and rows, floor view, front and rear faces,
    lazy drawing, print, SVG and CSV export, issues list.
-6. **Stretch.** Power, multi-node chassis, breakout cables, direct file save.
+7. **Stretch.** Power and the power explorer, multi-node chassis, breakout
+   cables, direct file save.
 
 Each stage leaves a usable tool.
 
