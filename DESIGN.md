@@ -79,6 +79,12 @@ from.
 The header always shows whether the view matches the published file or has
 unsaved local changes.
 
+**Visitors may edit.** A hosted copy is fully editable by anyone who opens it.
+Their changes live only in their own browser; they download their own JSON and
+can drop it back onto the page later. The published `site.json` is never
+affected. (`readOnly` in `config.json` exists for sites that want a view-only
+page, and is off by default.)
+
 **Stretch:** on browsers that support the File System Access API, *Save* can
 write straight back to a local `site.json`, removing the download step for
 someone running the site from their own machine.
@@ -108,8 +114,12 @@ lists only drive pickers and colours, never validation.
 
 ### 2.4 Running locally
 
-Browsers block `fetch` and ES modules on `file://` URLs, so opening
-`index.html` by double-click will not work. Any static server does:
+Production hosting is an ordinary web server over HTTPS. HTTPS also makes the
+page a secure context, which the clipboard and direct-file-save features
+(section 2.2) require.
+
+For development, browsers block `fetch` and ES modules on `file://` URLs, so
+opening `index.html` by double-click will not work. Any static server does:
 
 ```bash
 python3 -m http.server 8000
@@ -580,6 +590,9 @@ positions the device occupies. It converts as follows, and the result becomes
 | Hostname (`srv-01`)                | `name`, `kind: "server"` |
 | `Networking Switch …`                    | `kind: "switch"`, `name` from the remaining text |
 | `Vendor 2x100,8x25`                    | `manufacturer`, plus port groups 2 × 100G QSFP28 and 8 × 25G SFP28 |
+| `12x10`                                  | 12 × 10G RJ45 (10G is RJ45 unless the note says otherwise) |
+| `24x10 (SFP)`                            | 24 × 10G SFP+ |
+| `Networking Switch IT`                 | `kind: "switch"`, `owner: "IT"`, no ports defined |
 | Description (`Web Server`)            | `role` |
 | `(16 core)`                              | a `cpus` entry carrying only the core count |
 | `<font color=red>Hardware Failure</font>`| `status: "failed"`, `alert` with `severity: "critical"` |
@@ -590,13 +603,11 @@ than a name, position and role — which is exactly the minimal end of the range
 this tool must handle well. This conversion is done once by hand; importing the
 legacy format is not an application feature.
 
-## 11. Open questions
+## 11. Decisions
 
-1. **U numbering** — assumed U1 at the bottom, matching the legacy data's
-   usual convention. Confirm for these racks.
-2. **Connector types of existing switches** — the legacy notes give counts and
-   speeds only (`12x10`, `24x10 (SFP)`); the example file will assume SFP+ for
-   10G and QSFP28 for 100G unless told otherwise.
-3. **Read-only publishing** — whether the hosted copy should be viewable but
-   not editable by visitors (`readOnly: true`), with editing done on a local
-   copy.
+1. **U numbering** — U1 is at the bottom (`uNumbering: "bottom-up"` default).
+2. **Connector defaults for the sample data** — 10G is RJ45 unless noted as
+   SFP, 25G is SFP28, 100G is QSFP28.
+3. **Hosted copies are editable** — `readOnly` defaults to `false`; visitors
+   work on their own copy and download it (section 2.2).
+4. **Hosting** — real web servers over HTTPS.
