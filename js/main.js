@@ -30,7 +30,7 @@ import { renderInventory } from './ui/inventory.js';
 import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from './ui/racks.js';
 import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
-import { moveRack, rowList } from './model/rooms.js';
+import { moveRack, placeRack, rowList } from './model/rooms.js';
 import { carrierOf, locationText } from './model/chassis.js';
 import { layerOf } from './model/power.js';
 import { downloadText, standaloneSvg } from './io/svg.js';
@@ -629,7 +629,7 @@ const actions = {
     );
     if (ok) store.change((draft) => removeDevice(draft, id));
   },
-  addRack(rowId) {
+  addRack(rowId, col) {
     let rack;
     // A new rack joins the row being looked at, or the one asked for.
     const { scope } = store.state;
@@ -637,6 +637,7 @@ const actions = {
     store.change((draft) => {
       rack = addRack(draft, store.state.config);
       if (row) moveRack(draft, rack.id, row);
+      if (row && col) placeRack(draft, rack.id, row, col);
     });
     if (store.state.scope?.rack) store.state.scope = null;
     store.select({ type: 'rack', id: rack.id });
@@ -794,6 +795,8 @@ function render(state) {
         // Opening a row or rack is a fresh start: an earlier selection elsewhere must not undo it.
         open: (scope) => store.set({ view: 'racks', scope, selected: null }),
         addRack: actions.addRack,
+        warn,
+        rerender: store.refresh,
       },
     });
   }

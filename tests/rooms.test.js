@@ -1,6 +1,8 @@
 import { mergeConfig } from '../js/config.js';
 import { inventoryRows } from '../js/model/inventory.js';
-import { addRoom, addRow, moveRack, rackGroups, removeRoom, removeRow, sortedRacks } from '../js/model/rooms.js';
+import {
+  addRoom, addRow, insertRow, lineName, moveRack, placeRack, rackGroups, removeRoom, removeRow, resizeRoom, roomCols, sortedRacks,
+} from '../js/model/rooms.js';
 import { findIssues, parseSite } from '../js/model/schema.js';
 import { rackDigest } from '../js/ui/floor.js';
 import { assert, equal, test } from './harness.js';
@@ -74,4 +76,36 @@ test('export: the device inventory lists every device once', () => {
   const rows = inventoryRows(site(), config);
   equal([rows.length, rows[0][0], rows[0].length === rows[1].length], [4, 'Name', true]);
   equal(rows.slice(1).map((r) => r[0]), ['two', 'one', 'three']);
+});
+
+test('rooms: a room is a grid of rack spaces', () => {
+  const s = site();
+  const groupOf = (name) => rackGroups(s).find((g) => g.row?.name === name);
+  const spaces = (name) => groupOf(name).racks.map((rack) => `${rack.name}@${groupOf(name).cells.get(rack)}`).join(' ');
+  equal(spaces('A'), 'A1@1 A2@2 A10@3', 'racks with no space take the first free ones in order');
+  equal(roomCols(s, s.rooms[0]), 8, 'a room with no size is wide enough to work in');
+
+  equal(placeRack(s, 'r10', 'A', 6), null);
+  equal(spaces('A'), 'A1@1 A2@2 A10@6', 'the others stay where they were');
+  equal(s.racks.filter((r) => r.row === 'A').map((r) => r.col).sort(), [1, 2, 6], 'and their spaces are written down');
+  assert(/A1 already stands there/.test(placeRack(s, 'r2', 'A', 1)), 'a space holds one rack');
+  equal(placeRack(s, 'r2', 'B', 5), null, 'a rack can go to another row');
+  equal([spaces('A'), spaces('B')], ['A1@1 A10@6', 'B2@1 B1@2 A2@5']);
+  equal(sortedRacks(s).map((r) => r.name).join(' '), 'A1 A10 B2 B1 A2 G X', 'the rack view follows the floor');
+
+  assert(/space 6/.test(resizeRoom(s, 'rm', 5, 2)), 'a room cannot be narrower than its racks');
+  assert(/Row B still has racks/.test(resizeRoom(s, 'rm', 8, 1)), 'a row with racks is not removed');
+  equal(resizeRoom(s, 'rm', 12, 4), null);
+  equal([s.rooms[0].cols, s.rooms[0].rows.map((r) => r.name).join('')], [12, 'ABCD'], 'new rows are named in sequence');
+  equal(resizeRoom(s, 'rm', 12, 2), null, 'empty rows at the far end can go');
+  const mid = insertRow(s, 'rm', 'A');
+  equal(s.rooms[0].rows.map((r) => r.name).join(''), `A${mid.name}B`, 'a walkway can be put between two rows');
+
+  moveRack(s, 'r10', 'B');
+  equal(spaces('B'), 'B2@1 B1@2 A10@3 A2@5', 'a rack moved by row alone takes the first free space');
+  placeRack(s, 'x', 'A', 20);
+  equal(s.rooms[0].cols, 20, 'placing beyond the edge widens the room');
+  const fresh = parseSite({}).site;
+  const room = addRoom(fresh, 'Hall', { cols: 6, lines: 3 });
+  equal([room.cols, room.rows.map((r) => r.name).join(''), lineName(26), lineName(27)], [6, 'ABC', 'AA', 'AB']);
 });

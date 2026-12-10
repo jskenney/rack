@@ -703,9 +703,23 @@ For sites larger than fit on screen as elevations.
   alone. A line above the racks says what is shown, with "Show all racks".
   Selecting or searching for something outside that row or rack shows
   everything again.
-- Racks can be dragged to reorder them or move them between rows. Rooms and
-  rows are added, renamed and deleted here; deleting one keeps its racks,
-  which become unassigned. A rack's row can also be chosen in its details.
+- A room is a grid of rack spaces: `cols` spaces across, and one line per
+  entry in `rows`. A rack stands in one space of its row (`rack.row`,
+  `rack.col`, 1-based). A space with no rack is floor to walk on, and so is a
+  row with no racks, so the room's size is independent of how many rows and
+  racks it holds.
+- Racks are dragged from space to space and snap to the grid; the space under
+  the pointer shows green if free and red if taken, and a taken space refuses
+  the drop. Dragging a rack to "Not in a room" unassigns it. "+" in an empty
+  space adds a rack there.
+- A room's size is edited as two numbers. It cannot be made narrower than its
+  outermost rack, and a row is only removed when it has no racks. An empty
+  row can be inserted after any row, for an aisle.
+- A rack with no `col` (older files, or a row chosen in the rack's details)
+  takes the first free space of its row. A room with no `cols` is drawn wide
+  enough for its racks. The rack view orders each row by space.
+- Rooms and rows are renamed and deleted here; deleting one keeps its racks,
+  which become unassigned.
 - The view is always available: with no rooms it lists the racks as
   unassigned and offers "Add room". (This replaces the earlier idea of
   hiding the view until rooms exist, which left no way to create the first.)

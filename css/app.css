@@ -1819,7 +1819,7 @@ details.inspector-section details.inspector-section {
 }
 
 .floor-tile.moving {
-  opacity: 0.45;
+  opacity: 0.9;
 }
 
 .floor-fill {
@@ -2088,5 +2088,136 @@ details.inspector-section details.inspector-section {
 
   .app-header #search {
     width: 150px;
+  }
+}
+
+/* ---- floor grid: a room as rack spaces ---- */
+
+.floor {
+  --floor-cell-w: 104px;
+}
+
+.floor-scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.floor-grid {
+  display: grid;
+  gap: 4px;
+  align-items: stretch;
+  width: max-content;
+}
+
+.floor-col-head {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.floor-row-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  padding-right: 8px;
+}
+
+.floor-row-label .floor-row-name {
+  font-weight: 600;
+  text-align: left;
+}
+
+.floor-row-tools {
+  display: flex;
+  gap: 2px;
+  opacity: 0.35;
+}
+
+.floor-row-label:hover .floor-row-tools,
+.floor-row-tools:focus-within {
+  opacity: 1;
+}
+
+.floor-row-tools button {
+  padding: 0 5px;
+  min-width: 0;
+  line-height: 18px;
+}
+
+.floor-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 82px;
+  border: 1px dashed transparent;
+  border-radius: 8px;
+}
+
+.floor-cell.vacant {
+  border-color: color-mix(in srgb, var(--muted) 28%, transparent);
+}
+
+.floor-cell .floor-tile {
+  width: 96px;
+}
+
+.floor-add {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  opacity: 0;
+}
+
+.floor-cell:hover .floor-add,
+.floor-add:focus-visible {
+  opacity: 1;
+}
+
+.is-dragging .floor-add {
+  visibility: hidden;
+}
+
+.floor-tile.moving {
+  position: relative;
+  z-index: 5;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
+}
+
+.floor-cell.drop-ok,
+.floor-line.drop-ok {
+  border: 1px solid #2e9e5b;
+  background: color-mix(in srgb, #2e9e5b 16%, transparent);
+}
+
+.floor-cell.drop-bad {
+  border: 1px solid #c0392b;
+  background: color-mix(in srgb, #c0392b 16%, transparent);
+}
+
+.floor-sizer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.floor-size {
+  width: 58px;
+}
+
+@media print {
+  .floor-sizer,
+  .floor-row-tools,
+  .floor-add {
+    display: none;
+  }
+
+  .floor-cell.vacant {
+    border-color: #ccc;
   }
 }

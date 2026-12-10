@@ -41,8 +41,12 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   any cable in a run highlights the whole run end to end.
 - The **Cables** view lists every cable, sortable and searchable, with a CSV
   export.
-- The **Floor** view shows rooms, rows and every rack as a tile. Add rooms and
-  rows there, drag racks between rows, and click a row or rack to open it.
+- The **Floor** view shows each room as a grid of rack spaces. **Add room**
+  makes a 10 × 4 room; change **Size** to any width and depth. Drag a rack to
+  any free space and it snaps there; spaces left empty are floor to walk on.
+  Hover an empty space and choose **+** to add a rack there, use **+** beside
+  a row name to insert an empty row as an aisle, and click a row name or a
+  rack to open it in the rack view.
 - **Front / Rear** appears once a device is half depth.
 - In a device's **Ports** section, set how each block of ports sits on the
   faceplate (rows, numbering, side, order). The small picture there, the
