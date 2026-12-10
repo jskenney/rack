@@ -40,13 +40,28 @@ function tile(site, config, rack, selected, picked = false) {
   const summary = `${d.used} of ${d.units}U used, ${d.devices} device${d.devices === 1 ? '' : 's'}${d.alerts ? `, ${d.alerts} with an alert` : ''}`;
   return h(
     'button',
-    { type: 'button', class: `floor-tile${selected ? ' selected' : ''}${picked ? ' picked' : ''}`, 'data-rack': rack.id, title: `Rack ${rack.name}: ${summary}. Click to open it.`, 'aria-label': `Rack ${rack.name}, ${summary}${picked ? ', chosen' : ''}` },
+    { type: 'button', class: `floor-tile${selected ? ' selected' : ''}${picked ? ' picked' : ''}${FACES.includes(rack.facing) ? ` faces-${rack.facing}` : ''}`, 'data-rack': rack.id, title: `Rack ${rack.name}: ${summary}. Click to open it.`, 'aria-label': `Rack ${rack.name}, ${summary}${picked ? ', chosen' : ''}` },
     h('span', { class: 'floor-pick', title: picked ? 'Chosen: click to leave it out' : 'Choose this rack, to view several together', text: picked ? '✓' : '' }),
     h('strong', { text: rack.name }),
     h('span', { class: 'floor-fill' }, h('span', { style: `height:${Math.round((d.used / d.units) * 100)}%` })),
     h('span', { class: 'floor-meta', text: `${d.used}/${d.units}U` }),
     d.alerts ? h('span', { class: 'floor-alert', style: `background:${d.color}`, text: d.alerts }) : null
   );
+}
+
+const FACES = ['up', 'down', 'left', 'right'];
+const AISLES = { cold: 'Cold aisle', hot: 'Hot aisle', walkway: 'Walkway' };
+
+/** Name a row and say what kind of aisle it is, if it is one. */
+async function editRow(row, apply) {
+  const values = await formDialog({
+    title: `Row ${row.name}`,
+    fields: [
+      { name: 'name', label: 'Name', value: row.name },
+      { name: 'aisle', label: 'Used as', value: row.aisle ?? '', options: [{ value: '', label: 'A row of racks' }, ...Object.entries(AISLES).map(([value, label]) => ({ value, label }))] },
+    ],
+  });
+  if (values?.name) apply(values);
 }
 
 async function rename(title, value, apply) {
@@ -176,14 +191,15 @@ export function renderFloor(container, ctx) {
       const at = new Map([...group.cells].map(([rack, col]) => [col, rack]));
       return [
         h('div', { class: 'floor-row-label' },
+          AISLES[group.row.aisle] ? h('span', { class: `aisle-tag aisle-${group.row.aisle}`, text: AISLES[group.row.aisle] }) : null,
           h('button', { type: 'button', class: 'link floor-row-name', text: group.row.name, title: `Row ${group.row.name}: open it in the rack view`, onclick: () => actions.open({ row: group.row.id }) }),
           editable ? h('span', { class: 'floor-row-tools' },
-            small('✎', () => rename(`Rename row ${group.row.name}`, group.row.name, (name) => actions.change((draft) => { findRow(draft, group.row.id).name = name; })), `Rename row ${group.row.name}`),
+            small('✎', () => editRow(group.row, ({ name, aisle }) => actions.change((draft) => { const row = findRow(draft, group.row.id); row.name = name; if (aisle) row.aisle = aisle; else delete row.aisle; })), `Rename row ${group.row.name}, or mark it as an aisle`),
             small('+', () => actions.change((draft) => { insertRow(draft, room.id, group.row.id); }), `Add an empty row after row ${group.row.name}`),
             group.racks.length === 0 ? small('×', () => actions.change((draft) => removeRow(draft, group.row.id)), `Remove empty row ${group.row.name}`) : null) : null),
         ...Array.from({ length: cols }, (_, i) => {
           const rack = at.get(i + 1);
-          return h('div', { class: `floor-cell${rack ? '' : ' vacant'}`, 'data-row': group.row.id, 'data-col': i + 1 },
+          return h('div', { class: `floor-cell${rack ? '' : ' vacant'}${AISLES[group.row.aisle] ? ` aisle-${group.row.aisle}` : ''}`, title: !rack && AISLES[group.row.aisle] ? AISLES[group.row.aisle] : null, 'data-row': group.row.id, 'data-col': i + 1 },
             rack
               ? tile(site, config, rack, isSelected(rack), chosen.has(rack.id))
               : editable ? h('button', { type: 'button', class: 'floor-add', text: '+', title: `Add a rack here (row ${group.row.name}, space ${i + 1})`, 'aria-label': `Add a rack in row ${group.row.name}, space ${i + 1}`, onclick: () => actions.addRack(group.row.id, i + 1) }) : null);

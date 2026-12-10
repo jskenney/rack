@@ -2383,3 +2383,29 @@ details.inspector-section details.inspector-section {
   font-size: 11px;
   color: var(--muted);
 }
+
+/* ---- zero-U devices beside a rack ---- */
+
+.device.zero-u .device-name {
+  font-size: 10px;
+}
+
+/* ---- floor: rack fronts and aisles ---- */
+
+.floor-tile.faces-up { border-top: 4px solid var(--accent); }
+.floor-tile.faces-down { border-bottom: 4px solid var(--accent); }
+.floor-tile.faces-left { border-left: 4px solid var(--accent); }
+.floor-tile.faces-right { border-right: 4px solid var(--accent); }
+
+.floor-cell.aisle-cold { background: color-mix(in srgb, #3b82f6 14%, transparent); }
+.floor-cell.aisle-hot { background: color-mix(in srgb, #ef4444 14%, transparent); }
+.floor-cell.aisle-walkway { background: color-mix(in srgb, var(--muted) 12%, transparent); }
+
+.aisle-tag {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.aisle-tag.aisle-cold { color: #2563eb; }
+.aisle-tag.aisle-hot { color: #dc2626; }

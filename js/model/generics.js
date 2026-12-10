@@ -20,6 +20,14 @@ export const GENERICS = [
     label: '8-outlet PDU',
     proto: { name: 'PDU', kind: 'pdu', portGroups: [{ id: 'g1', count: 8, connector: 'C13', role: 'power' }] },
   },
+  {
+    label: 'Zero-U PDU (24 outlets)',
+    proto: { name: 'PDU', kind: 'pdu', mount: 'right', portGroups: [{ id: 'g1', count: 24, connector: 'C13', role: 'power' }] },
+  },
+  {
+    label: '2U UPS',
+    proto: { name: 'UPS', kind: 'ups', height: 2, portGroups: [{ id: 'g1', count: 8, connector: 'C13', role: 'power' }] },
+  },
   { label: '1U blank', proto: { name: 'Blank', kind: 'blank' } },
   { label: '2U blank', proto: { name: 'Blank', kind: 'blank', height: 2 } },
 ];

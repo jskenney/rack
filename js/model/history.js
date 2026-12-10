@@ -34,9 +34,9 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const PLAIN = {
   kind: 'kind', role: 'role', status: 'status', hostname: 'hostname', domain: 'domain', manufacturer: 'manufacturer',
   model: 'model', serial: 'serial', assetTag: 'asset tag', trackingNumber: 'tracking no.', owner: 'owner',
-  purchased: 'purchase date', warrantyEnds: 'warranty end', powerW: 'power draw (W)', capacityW: 'capacity (W)', feed: 'feed',
+  weightKg: 'weight (kg)', purchased: 'purchase date', warrantyEnds: 'warranty end', powerW: 'power draw (W)', capacityW: 'capacity (W)', feed: 'feed',
 };
-const PLACE = ['rack', 'u', 'chassis', 'bay'];
+const PLACE = ['rack', 'u', 'chassis', 'bay', 'mount'];
 const WORDS = {
   ports: 'port details', portGroups: 'ports', cpus: 'CPUs', memory: 'memory', storage: 'storage', controllers: 'controllers', cards: 'add-in cards',
   psus: 'power supplies', firmware: 'firmware', software: 'software', custom: 'extra fields', tags: 'tags', notes: 'notes',
@@ -57,7 +57,7 @@ export function describeChanges(site, pending) {
   const oldDevice = (id) => devices.get(id) ?? pending.devices?.[id];
   const place = (d) => {
     if (d.chassis) return `${oldDevice(d.chassis)?.name ?? 'a chassis'} bay ${d.bay ?? '?'}`;
-    if (d.rack) return `rack ${oldRack(d.rack)?.name ?? '?'}${d.u ? ` U${d.u}` : ''}`;
+    if (d.rack) return `rack ${oldRack(d.rack)?.name ?? '?'}${d.u ? ` U${d.u}` : d.mount ? ` zero-U ${d.mount}` : ''}`;
     return 'unracked';
   };
   const each = (list, fn) => {
@@ -80,6 +80,8 @@ export function describeChanges(site, pending) {
     if (was.name !== is.name) parts.push(`renamed from ${quote(was.name)}`);
     if (was.height !== is.height) parts.push(`height ${was.height ?? 'default'} → ${is.height ?? 'default'}`);
     if (was.row !== is.row || was.col !== is.col || was.order !== is.order) parts.push('moved on the floor');
+    if (was.facing !== is.facing) parts.push('facing changed');
+    if (was.maxWeightKg !== is.maxWeightKg) parts.push(`weight limit ${was.maxWeightKg ?? 'none'} → ${is.maxWeightKg ?? 'none'} kg`);
     add(`Rack ${is.name}: ${parts.join('; ') || 'details changed'}`, id);
   });
   each('devices', (was, is, id) => {

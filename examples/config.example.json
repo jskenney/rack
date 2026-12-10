@@ -251,6 +251,11 @@
     "grey"
   ],
   "customFields": [],
+  "measure": {
+    "rackWidthM": 0.6,
+    "rowPitchM": 1.2,
+    "slackM": 0.5
+  },
   "historyLimit": 200,
   "links": [
     {

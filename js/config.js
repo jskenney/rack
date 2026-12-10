@@ -65,6 +65,9 @@ export const DEFAULTS = Object.freeze({
   powerConnectors: ['C13', 'C14', 'C19', 'C20', 'NEMA 5-15', 'NEMA L6-30'],
   cableColors: ['blue', 'red', 'green', 'yellow', 'orange', 'purple', 'black', 'white', 'grey'],
   customFields: [],
+  // For estimating cable lengths from positions: the width of one rack space
+  // on the floor, the distance from one row to the next, and the slack added.
+  measure: { rackWidthM: 0.6, rowPitchM: 1.2, slackM: 0.5 },
   // How many saves the layout's change history keeps (0 turns history off).
   historyLimit: 200,
   // Links shown on a device. {ipmi} is the address of its IPMI port; also

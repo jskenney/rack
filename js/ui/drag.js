@@ -2,7 +2,7 @@
 // (DESIGN.md 5.3). Nothing in the layout changes until the pointer is released
 // over a position where the device fits.
 
-import { deviceFace, deviceHeight, fits, isRacked } from '../model/placement.js';
+import { deviceFace, deviceHeight, fits, isRacked, isZeroU } from '../model/placement.js';
 import { BAY, GUTTER, PAD, RAIL, U, rowOfU, uOfRow } from './racks.js';
 import { h, s } from './dom.js';
 
@@ -44,7 +44,7 @@ export function installDrag({ getState, canEdit, getPalette, place, create, resi
       };
     }
     let device = site.devices.find((d) => d.id === (source.dataset.device || source.dataset.dragDevice));
-    if (!device) return null;
+    if (!device || isZeroU(device)) return null; // a zero-U device is moved from its details
     // Dragging a node inside a rack moves the chassis it sits in.
     if (source.dataset.device && device.chassis) {
       device = site.devices.find((d) => d.id === device.chassis);

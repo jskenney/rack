@@ -65,6 +65,22 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
 - Devices with status **Planned** are drawn as dashed outlines. **Hide
   planned** at the bottom right shows the layout as installed; **Mark as
   installed** is in the device's details.
+- **Zero-U devices** (a vertical PDU, say) sit on the side of a rack and take
+  no rack units: drag "Zero-U PDU" onto a rack, or set **Mounting** in a
+  racked device's details. They are drawn as a strip beside the rack.
+- **Power chains:** a PDU cabled to a UPS (or to another PDU) passes its load
+  upstream, so the UPS shows everything it carries and is checked against its
+  capacity.
+- **Weight and heat:** record a device's weight and a rack's weight limit; the
+  rack header shows the total, and going over the limit is listed under
+  Issues. Heat is shown as BTU/h, worked out from the recorded power draw.
+- **Floor details:** a rack's **Front faces** setting marks its front edge on
+  the Floor view, and a row can be marked as a cold aisle, hot aisle or
+  walkway (the ✎ beside its name).
+- **Cable length estimates:** a cable between placed devices shows an
+  estimated length (up the rack, across the rack tops along the floor grid,
+  down again, plus slack), in its details and in the Cables view and CSV.
+  Adjust the allowances with `measure` in `config.json`.
 - **History** (bottom right) lists what changed, save by save: devices added,
   removed, moved and edited, cables, racks. Each save adds one entry to the
   layout JSON; edits you undo leave no trace. A device's details show the

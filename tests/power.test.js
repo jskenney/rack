@@ -1,7 +1,7 @@
 import { mergeConfig } from '../js/config.js';
 import { addCable, growEnd, growsPorts, pickSocket } from '../js/model/cables.js';
 import { expandPorts } from '../js/model/ports.js';
-import { feedsOf, formatWatts, layerOf, loadOf, powerIssues, rackWatts } from '../js/model/power.js';
+import { feedsOf, formatWatts, layerOf, loadOf, powerIssues, rackWatts, rackWeight } from '../js/model/power.js';
 import { findIssues, parseSite } from '../js/model/schema.js';
 import { assert, equal, test } from './harness.js';
 
@@ -73,4 +73,29 @@ test('loads, rack totals and power issues', () => {
 
   s.devices.find((d) => d.id === 'pb').feed = 'A';
   assert(powerIssues(s).some((i) => /web-01 has all 2 of its power cables on feed A/.test(i.message)), 'no redundancy is reported');
+});
+
+test('power: a PDU plugged into a UPS passes its load upstream', () => {
+  const pc = (a, b) => ({ id: a + b, power: true, a: { device: a }, b: { device: b } });
+  const s = {
+    racks: [{ id: 'r', name: 'R', maxWeightKg: 50 }],
+    devices: [
+      { id: 'ups', name: 'UPS', kind: 'ups', rack: 'r', u: 1, capacityW: 500, weightKg: 40 },
+      { id: 'p1', name: 'PDU 1', kind: 'pdu', rack: 'r', mount: 'left' },
+      { id: 'p2', name: 'PDU 2', kind: 'pdu', rack: 'r', mount: 'right', weightKg: 5 },
+      { id: 'a', name: 'a', rack: 'r', u: 5, powerW: 300, weightKg: 12.5 },
+      { id: 'b', name: 'b', rack: 'r', u: 6, powerW: 200 },
+    ],
+    cables: [pc('a', 'p1'), pc('a', 'p2'), pc('b', 'p1'), pc('p1', 'ups'), pc('ups', 'p2')],
+  };
+  equal(loadOf(s, s.devices[1]).watts, 350);
+  equal(loadOf(s, s.devices[2]).watts, 150);
+  equal([loadOf(s, s.devices[0]).watts, loadOf(s, s.devices[0]).devices.map((d) => d.id)], [500, ['p1', 'p2']]);
+  equal(feedsOf(s, s.devices[1]).map((d) => d.id), ['ups']);
+  equal(rackWeight(s, 'r'), 57.5);
+  s.devices[3].powerW = 400;
+  equal(powerIssues(s).map((i) => i.message), [
+    'UPS carries 600 W, more than its capacity of 500 W.',
+    'Rack R holds 57.5 kg, more than its limit of 50 kg.',
+  ]);
 });

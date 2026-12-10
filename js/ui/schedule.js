@@ -1,13 +1,14 @@
 // Cable schedule: every cable in the layout as a sortable table
 // (DESIGN.md 5.6), exportable as CSV for labelling and purchasing.
 
+import { estimateLength, floorPositions } from '../model/distance.js';
 import { endLabel, mismatch, portOf } from '../model/cables.js';
 import { describeTrace, traceCable } from '../model/trace.js';
 import { h } from './dom.js';
 
 const COLUMNS = [
   ['label', 'Label'], ['aDevice', 'From'], ['aPort', 'Port'], ['bDevice', 'To'], ['bPort', 'Port'],
-  ['run', 'Full run'], ['type', 'Type'], ['breakout', 'Breakout'], ['color', 'Colour'], ['length', 'Length'], ['notes', 'Notes'],
+  ['run', 'Full run'], ['type', 'Type'], ['breakout', 'Breakout'], ['color', 'Colour'], ['length', 'Length'], ['estimate', 'Est. (m)'], ['notes', 'Notes'],
 ];
 
 let sort = { key: 'aDevice', dir: 1 };
@@ -19,6 +20,7 @@ export function cableRows(site, config) {
     const port = portOf(site, end);
     return port ? `${port.name}${end.side === 'rear' ? ' (rear)' : ''}` : '';
   };
+  const positions = floorPositions(site);
   return site.cables.map((cable) => ({
     id: cable.id,
     label: cable.label || '',
@@ -30,6 +32,7 @@ export function cableRows(site, config) {
     type: cable.type || '',
     color: cable.color || '',
     length: cable.length || '',
+    estimate: estimateLength(site, config, cable, positions) ?? '',
     notes: cable.notes || '',
     breakout: cable.breakout ? `Leg ${cable.breakout.lane} of ${cable.breakout.of}` : '',
     warning: mismatch(site, config, cable),
@@ -42,9 +45,9 @@ export function cableRows(site, config) {
 
 export function scheduleCsv(site, config) {
   return [
-    ['Label', 'From', 'From port', 'Label at from', 'To', 'To port', 'Label at to', 'Full run', 'Type', 'Breakout', 'Colour', 'Length', 'Notes'],
+    ['Label', 'From', 'From port', 'Label at from', 'To', 'To port', 'Label at to', 'Full run', 'Type', 'Breakout', 'Colour', 'Length', 'Estimated length (m)', 'Notes'],
     ...cableRows(site, config).map((r) => [
-      r.label, r.aDevice, r.aPort, r.labelA, r.bDevice, r.bPort, r.labelB, r.run, r.type, r.breakout, r.color, r.length, r.notes,
+      r.label, r.aDevice, r.aPort, r.labelA, r.bDevice, r.bPort, r.labelB, r.run, r.type, r.breakout, r.color, r.length, r.estimate, r.notes,
     ]),
   ];
 }

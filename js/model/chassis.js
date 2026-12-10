@@ -4,7 +4,7 @@
 // `bay` (1-based, counted along the rows) instead of a rack position.
 
 import { addDevice } from './edit.js';
-import { deviceHeight, isRacked } from './placement.js';
+import { deviceHeight, isRacked, isZeroU } from './placement.js';
 
 const whole = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
 
@@ -23,13 +23,13 @@ export function hostOf(site, device) {
 /** The racked device that carries this one: itself, or its chassis. Null if neither is racked. */
 export function carrierOf(site, device) {
   if (!device) return null;
-  if (isRacked(device)) return device;
+  if (isRacked(device) || isZeroU(device)) return device;
   const host = hostOf(site, device);
   return host && isRacked(host) ? host : null;
 }
 
 /** A device that is neither in a rack nor in a chassis. */
-export const isLoose = (site, device) => !isRacked(device) && !hostOf(site, device);
+export const isLoose = (site, device) => !isRacked(device) && !isZeroU(device) && !hostOf(site, device);
 
 export function nodesOf(site, chassisId) {
   return site.devices.filter((d) => d.chassis === chassisId && d.id !== chassisId).sort((a, b) => (a.bay ?? 0) - (b.bay ?? 0));
@@ -43,6 +43,7 @@ export function locationText(site, device) {
   if (!carrier) return host ? `${host.name}${bay} (unracked)` : 'Unracked';
   const rack = site.racks.find((r) => r.id === carrier.rack);
   if (!rack) return 'Unracked';
+  if (isZeroU(carrier)) return `Rack ${rack.name} · zero-U, ${carrier.mount} side`;
   const top = carrier.u + deviceHeight(carrier) - 1;
   return `Rack ${rack.name} · U${carrier.u}${top > carrier.u ? `–${top}` : ''}${bay}`;
 }
@@ -65,6 +66,7 @@ export function setBay(site, deviceId, chassisId, bay) {
   if (!freeBays(site, chassis, device.id).includes(bay)) return `Bay ${bay} of ${chassis.name} is not free.`;
   delete device.rack;
   delete device.u;
+  delete device.mount;
   device.chassis = chassis.id;
   device.bay = bay;
   return null;

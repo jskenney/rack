@@ -2,11 +2,12 @@
 // site is read-only. Sections with nothing in them are left out
 // (DESIGN.md 5.5).
 
+import { estimateLength } from '../model/distance.js';
 import { historyFor } from '../model/history.js';
 import { deviceLinks, fillPattern, linkValues, safeUrl } from '../model/links.js';
 import { kindOf, statusOf } from '../config.js';
 import {
-  applyTemplate, cablesOf, duplicateDevice, firstFit, highestUsedUnit, placeDevice,
+  applyTemplate, cablesOf, duplicateDevice, firstFit, highestUsedUnit, mountZeroU, placeDevice,
   portGroupBlockers, removeRack, removeTemplate, saveAsTemplate, setOrDelete, unrackDevice,
 } from '../model/edit.js';
 import {
@@ -14,8 +15,8 @@ import {
 } from '../model/cables.js';
 import { newId } from '../model/ids.js';
 import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
-import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
-import { feedsOf, formatWatts, isPowerCable, isPowerSource, loadOf } from '../model/power.js';
+import { deviceFace, deviceHeight, isRacked, isZeroU, rackHeight } from '../model/placement.js';
+import { btuPerHour, feedsOf, formatWatts, isPowerCable, isPowerSource, loadOf, rackWatts, rackWeight } from '../model/power.js';
 import { groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, SINGLE_PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
 import { cableColor } from './cables.js';
@@ -529,6 +530,13 @@ function colourPicker(cable, config, onPick) {
   );
 }
 
+/** "About 3.5 m" worked out from where the two ends are, when the layout says. */
+function lengthHint(cable, site, config) {
+  const metres = estimateLength(site, config, cable);
+  return metres == null ? null : h('p', { class: 'hint', title: 'Up the rack, across the tops of the racks along the floor grid and down again, plus slack. Change the allowances with "measure" in config.json.',
+    text: `Estimated from positions: about ${metres} m.` });
+}
+
 function cableForm(cable, site, config, actions) {
   const { change, warn } = actions;
   const edit = (fn) => change((draft) => fn(draft.cables.find((c) => c.id === cable.id), draft));
@@ -583,6 +591,7 @@ function cableForm(cable, site, config, actions) {
     row('Type', select('cable-type', cable.type, [['', '—'], ...config.cableTypes.map((x) => [x, x])], set('type'))),
     h('div', { class: 'form-row' }, h('span', { text: 'Colour' }), colourPicker(cable, config, set('color'))),
     row('Length', textInput('cable-length', cable.length, set('length'), { placeholder: 'e.g. 2m' })),
+    lengthHint(cable, site, config),
     row('Label at from', textInput('cable-labelA', cable.labelA, set('labelA'), { placeholder: 'If the ends are labelled differently' })),
     row('Label at to', textInput('cable-labelB', cable.labelB, set('labelB'))),
     row('Notes', h('textarea', { name: 'cable-notes', rows: 2, text: cable.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
@@ -624,8 +633,17 @@ function powerRows(device, site, edit, reject) {
         edit((d) => setOrDelete(d, key, value || null));
       },
     });
+  const weightRow = row('Weight (kg)', h('input', {
+    type: 'number', name: 'weightKg', min: 0, step: 'any', value: device.weightKg ?? '', placeholder: 'Optional', title: 'For the rack’s total weight',
+    onchange: (e) => {
+      const value = e.target.value === '' ? null : Number(e.target.value);
+      if (value != null && !(value >= 0)) return reject('Weight cannot be negative.');
+      edit((d) => setOrDelete(d, 'weightKg', value || null));
+    },
+  }));
   if (isPowerSource(device)) {
     const load = loadOf(site, device);
+    const upstream = feedsOf(site, device);
     const over = device.capacityW > 0 && load.watts > device.capacityW;
     return [
       row('Capacity (W)', wattInput('capacityW', 'capacityW', 'The most this PDU can supply')),
@@ -635,11 +653,15 @@ function powerRows(device, site, edit, reject) {
           `Carrying ${formatWatts(load.watts)}${device.capacityW > 0 ? ` of ${formatWatts(device.capacityW)}` : ''} for ${load.devices.length} device${load.devices.length === 1 ? '' : 's'}`
           + `${load.unknown ? ` (${load.unknown} with no power draw recorded)` : ''}.` })
         : null,
+      upstream.length ? h('p', { class: 'hint', text: `Fed from ${upstream.map((f) => f.name).join(', ')}; this load counts towards theirs.` }) : null,
+      weightRow,
     ];
   }
   const feeds = feedsOf(site, device);
   return [
     row('Power draw (W)', wattInput('powerW', 'powerW', 'What this device draws, for rack and PDU totals')),
+    device.powerW > 0 ? h('p', { class: 'hint', text: `About ${btuPerHour(device.powerW).toLocaleString()} BTU/h of heat.` }) : null,
+    weightRow,
     feeds.length ? h('p', { class: 'hint', text: `Powered from ${feeds.map((f) => f.name + (f.feed ? ` (feed ${f.feed})` : '')).join(', ')}.` }) : null,
   ];
 }
@@ -738,6 +760,7 @@ function deviceForm(device, site, config, actions) {
   const { change, warn } = actions;
   const rack = site.racks.find((r) => r.id === device.rack);
   const racked = Boolean(rack) && isRacked(device);
+  const zero = Boolean(rack) && isZeroU(device);
   const host = hostOf(site, device);
   const chassisList = site.devices.filter((d) => isChassis(d) && d.id !== device.id);
   const template = site.templates.find((t) => t.id === device.template);
@@ -783,14 +806,25 @@ function deviceForm(device, site, config, actions) {
             h('p', { class: 'hint', text: locationText(site, device) }),
           ]
         : null,
-      host ? null : row('Rack', select('rack', racked ? rack.id : '', [['', 'Unracked'], ...site.racks.map((r) => [r.id, r.name])], (rackId) => {
+      host ? null : row('Rack', select('rack', racked || zero ? rack.id : '', [['', 'Unracked'], ...site.racks.map((r) => [r.id, r.name])], (rackId) => {
         if (!rackId) return edit((d, draft) => unrackDevice(draft, d.id));
+        // A zero-U device (or one made to be) stays on the side of whichever rack it goes to.
+        if (zero || device.mount) return edit((d, draft) => mountZeroU(draft, d.id, rackId, d.mount));
         const target = site.racks.find((r) => r.id === rackId);
         const size = { height: deviceHeight(device), face: deviceFace(device), ignoreId: device.id };
         const u = firstFit(site, config, target, size);
         if (u == null) return reject(`Rack ${target.name} has no free space for ${device.name}.`);
         move(rackId, u);
       })),
+      (racked || zero) && !isChassis(device)
+        ? row('Mounting', select('mount', zero ? device.mount : 'u',
+            [['u', 'In rack units'], ['left', 'Zero-U, left side'], ['right', 'Zero-U, right side']], (mount) => {
+              if (mount !== 'u') return edit((d, draft) => mountZeroU(draft, d.id, rack.id, mount));
+              const u = firstFit(site, config, rack, { height: deviceHeight(device), face: deviceFace(device), ignoreId: device.id });
+              if (u == null) return reject(`Rack ${rack.name} has no free space for ${device.name}.`);
+              move(rack.id, u);
+            }, { title: 'Zero-U: fixed to the side of the rack, such as a vertical PDU. It takes no rack units.' }))
+        : null,
       racked
         ? row('Position (U)', numberInput('u', device.u, (u) =>
             isWhole(u) ? move(rack.id, u) : reject('Position must be a whole number.'),
@@ -804,12 +838,12 @@ function deviceForm(device, site, config, actions) {
             edit((d, draft) => { setBay(draft, d.id, id, bay); });
           }))
         : null,
-      host ? null : row('Height (U)', numberInput('height', deviceHeight(device), (height) => {
+      host || zero ? null : row('Height (U)', numberInput('height', deviceHeight(device), (height) => {
         if (!isWhole(height)) return reject('Height must be a whole number of at least 1.');
         if (racked) return move(rack.id, device.u, height);
         edit((d) => setOrDelete(d, 'height', height === 1 ? null : height));
       })),
-      host ? null : row('Depth', select('face', deviceFace(device), [['full', 'Full depth'], ['front', 'Front half'], ['rear', 'Rear half']], (face) =>
+      host || zero ? null : row('Depth', select('face', deviceFace(device), [['full', 'Full depth'], ['front', 'Front half'], ['rear', 'Rear half']], (face) =>
         edit((d, draft) => {
           setOrDelete(d, 'face', face === 'full' ? null : face);
           // Going back to full depth may collide with a device on the other face.
@@ -905,6 +939,17 @@ function templateForm(template, site, config, actions) {
 
 // ---- rack ----------------------------------------------------------------
 
+/** Totals for a rack: recorded weight, power draw and the heat that goes with it. */
+function rackLoadHint(site, rack) {
+  const watts = rackWatts(site, rack.id);
+  const weight = rackWeight(site, rack.id);
+  const parts = [
+    weight ? `${weight} kg${rack.maxWeightKg ? ` of ${rack.maxWeightKg} kg` : ''}` : null,
+    watts ? `${formatWatts(watts)}, about ${btuPerHour(watts).toLocaleString()} BTU/h of heat` : null,
+  ].filter(Boolean);
+  return parts.length ? h('p', { class: `hint${rack.maxWeightKg && weight > rack.maxWeightKg ? ' over' : ''}`, text: `Recorded for this rack: ${parts.join('; ')}.` }) : null;
+}
+
 function rackForm(rack, site, config, actions) {
   const { change, warn } = actions;
   const edit = (fn) => change((draft) => fn(draft.racks.find((r) => r.id === rack.id), draft));
@@ -929,6 +974,13 @@ function rackForm(rack, site, config, actions) {
     row('Row', select('rack-row', rows.some((e) => e.row.id === rack.row) ? rack.row : '',
       [['', rows.length ? 'Unassigned' : 'No rooms yet — add one in the Floor view'], ...rows.map((e) => [e.row.id, rowName(e)])],
       (v) => change((draft) => moveRack(draft, rack.id, v || null)), { disabled: rows.length === 0 })),
+    row('Front faces', select('rack-facing', rack.facing ?? '', [['', 'Not recorded'], ['up', 'Top of the floor plan'], ['down', 'Bottom of the floor plan'], ['left', 'Left'], ['right', 'Right']],
+      (v) => edit((r) => setOrDelete(r, 'facing', v || null)), { title: 'Which way the front of the rack points on the Floor view; its front edge is marked there' })),
+    row('Weight limit (kg)', h('input', {
+      type: 'number', name: 'rack-max-weight', min: 0, step: 'any', value: rack.maxWeightKg ?? '', placeholder: 'Optional', title: 'The most this rack may hold; going over is listed under Issues',
+      onchange: (e) => edit((r) => setOrDelete(r, 'maxWeightKg', Number(e.target.value) > 0 ? Number(e.target.value) : null)),
+    })),
+    rackLoadHint(site, rack),
     row('Notes', h('textarea', { name: 'rack-notes', rows: 3, text: rack.notes ?? '', onchange: (e) => edit((r) => setOrDelete(r, 'notes', e.target.value.trim())) })),
     h(
       'div',

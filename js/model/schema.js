@@ -5,7 +5,7 @@
 
 import { cableAt, endLabel, mismatch, portOf } from './cables.js';
 import { powerIssues } from './power.js';
-import { devicesOverlap, deviceHeight, isRacked, rackHeight } from './placement.js';
+import { devicesOverlap, deviceHeight, isRacked, isZeroU, rackHeight } from './placement.js';
 
 export const SCHEMA_VERSION = 1;
 
@@ -96,6 +96,7 @@ export function findIssues(site, config) {
       issues.push({ message: `${d.name} refers to a rack that does not exist.`, device: d.id });
       continue;
     }
+    if (isZeroU(d)) continue;
     if (!Number.isInteger(d.u)) {
       issues.push({ message: `${d.name} is in rack ${rack.name} but has no U position.`, device: d.id });
       continue;

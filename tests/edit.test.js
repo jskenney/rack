@@ -1,9 +1,10 @@
 import { mergeConfig } from '../js/config.js';
 import {
   addDevice, addRack, duplicateDevice, firstFit, highestUsedUnit, placeDevice, removeDevice,
-  removeRack, unrackDevice,
+  mountZeroU, removeRack, unrackDevice,
 } from '../js/model/edit.js';
-import { parseSite } from '../js/model/schema.js';
+import { isZeroU } from '../js/model/placement.js';
+import { findIssues, parseSite } from '../js/model/schema.js';
 import { createStore } from '../js/store.js';
 import { assert, equal, test } from './harness.js';
 
@@ -116,4 +117,15 @@ test('store: changes are undoable, rejected changes leave no trace', () => {
   store.markSaved();
   equal(store.state.dirty, false);
   assert(saves >= 5);
+});
+
+test('zero-U: a device on the side of a rack takes no units and leaves cleanly', () => {
+  const s = { racks: [{ id: 'r', name: 'R' }], devices: [{ id: 'p', name: 'PDU', kind: 'pdu' }, { id: 'x', name: 'x', rack: 'r', u: 42 }], cables: [], rooms: [], templates: [] };
+  equal(mountZeroU(s, 'p', 'r', 'left'), true);
+  equal([isZeroU(s.devices[0]), s.devices[0].u, findIssues(s, config).length], [true, undefined, 0]);
+  equal(placeDevice(s, config, 'p', 'r', 10), true);
+  equal([s.devices[0].mount, s.devices[0].u], [undefined, 10]);
+  mountZeroU(s, 'p', 'r');
+  unrackDevice(s, 'p');
+  equal([s.devices[0].rack, s.devices[0].mount], [undefined, undefined]);
 });

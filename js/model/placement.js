@@ -16,6 +16,14 @@ export function isRacked(device) {
   return device.rack != null && Number.isInteger(device.u);
 }
 
+/**
+ * Zero-U: fixed to the side of a rack (a vertical PDU, say), taking no rack
+ * units. Recorded as a rack, a `mount` side and no `u`.
+ */
+export function isZeroU(device) {
+  return device.rack != null && !Number.isInteger(device.u) && (device.mount === 'left' || device.mount === 'right');
+}
+
 function facesClash(a, b) {
   return a === 'full' || b === 'full' || a === b;
 }

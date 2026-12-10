@@ -65,6 +65,7 @@ export function placeDevice(site, config, deviceId, rackId, u, height) {
   }
   device.rack = rack.id;
   device.u = u;
+  delete device.mount;
   // A node dropped into a rack has left its chassis.
   delete device.chassis;
   delete device.bay;
@@ -73,11 +74,25 @@ export function placeDevice(site, config, deviceId, rackId, u, height) {
   return true;
 }
 
+/** Fix a device to the side of a rack, where it takes no rack units. */
+export function mountZeroU(site, deviceId, rackId, side = 'right') {
+  const device = find(site.devices, deviceId);
+  const rack = find(site.racks, rackId);
+  if (!device || !rack || device.bays) return false;
+  device.rack = rack.id;
+  device.mount = side === 'left' ? 'left' : 'right';
+  delete device.u;
+  delete device.chassis;
+  delete device.bay;
+  return true;
+}
+
 export function unrackDevice(site, deviceId) {
   const device = find(site.devices, deviceId);
   if (!device) return;
   delete device.rack;
   delete device.u;
+  delete device.mount;
 }
 
 export function cablesOf(site, deviceId) {

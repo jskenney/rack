@@ -223,7 +223,7 @@ export function pickSocket(site, config, device, kind = {}, exclude = null) {
  * else gains a port the first time each cable is plugged in.
  */
 export const growsPorts = (device, power = false) =>
-  Boolean(device) && (power ? device.kind !== 'pdu' : device.kind !== 'switch' && !isPassThrough(device));
+  Boolean(device) && (power ? device.kind !== 'pdu' && device.kind !== 'ups' : device.kind !== 'switch' && !isPassThrough(device));
 
 /**
  * Turn a cable end without a port into a new port on its device, where the

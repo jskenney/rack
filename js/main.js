@@ -8,7 +8,7 @@ import { fetchJson, fetchOptionalJson, readJsonFile } from './io/load.js';
 import { findByName, readAddress } from './io/source.js';
 import { clearWorking, loadWorking, saveWorking, setWorkingSource } from './io/working.js';
 import {
-  addDevice, addRack, cablesOf, placeDevice, removeDevice, templateProto, unrackDevice,
+  addDevice, addRack, cablesOf, placeDevice, removeDevice, mountZeroU, templateProto, unrackDevice,
 } from './model/edit.js';
 import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
@@ -1187,6 +1187,8 @@ function wireControls() {
       let device;
       const ok = store.change((draft) => {
         device = addDevice(draft, proto);
+        // A zero-U device goes on the side of the rack it is dropped on, wherever in it.
+        if (proto.mount) return mountZeroU(draft, device.id, rackId, proto.mount);
         return placeDevice(draft, store.state.config, device.id, rackId, u);
       });
       if (ok) store.select({ type: 'device', id: device.id });

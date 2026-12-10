@@ -848,6 +848,30 @@ also carry its own `links`. Only `https:`, `http:` and `ssh:` addresses are
 offered; links open in a new tab with `noopener noreferrer`. The default is
 one pattern, IPMI at `https://{ipmi}/`.
 
+### 5.16 Physical details
+
+- **Zero-U mounting** — a device with a `rack`, a `mount` of `left` or
+  `right` and no `u` is fixed to the side of the rack. It takes no units, is
+  drawn as a full-height strip beside the frame, and can be cabled like any
+  device. It is moved from its details, not by dragging.
+- **Power chains** — `ups` and `pdu` devices are power sources. A cable
+  between two sources passes load upstream: a UPS feeds a PDU; between two of
+  the same kind, the one the cable was drawn to feeds the one it was drawn
+  from. A source's load includes what the sources below it carry.
+- **Weight and heat** — `device.weightKg`, `rack.maxWeightKg`. A rack's
+  total covers chassis nodes and zero-U devices; exceeding the limit is an
+  issue. Heat is derived, 3.412 BTU/h per watt of recorded draw.
+- **Floor** — `rack.facing` (`up`, `down`, `left`, `right` on the plan) marks
+  the front edge of the rack's tile; `row.aisle` (`cold`, `hot`, `walkway`)
+  tints a row. Walls and doors are not modelled.
+- **Cable length estimate** — for a cable whose ends are both in racks: in one
+  rack, the vertical distance plus one rack width; between racks of one room,
+  up to the top of each rack, across by floor grid (`measure.rackWidthM` per
+  space, `measure.rowPitchM` per row), plus one rack width; then
+  `measure.slackM`, rounded up to half a metre. Not given when a rack is not
+  placed in a room or the racks are in different rooms. It does not replace
+  the recorded `length`.
+
 ## 6. Scale
 
 The target is hundreds of racks and thousands of devices in one file, while

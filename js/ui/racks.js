@@ -1,10 +1,10 @@
 // Rack elevations drawn as SVG (DESIGN.md 5.2).
 
 import { kindOf, statusOf } from '../config.js';
-import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
+import { deviceFace, deviceHeight, isRacked, isZeroU, rackHeight } from '../model/placement.js';
 import { bayCols, bayRows, carrierOf, isChassis } from '../model/chassis.js';
 import { portBlocks } from '../model/ports.js';
-import { formatWatts, rackWatts } from '../model/power.js';
+import { btuPerHour, formatWatts, rackWatts, rackWeight } from '../model/power.js';
 import { rackGroups, sortedRacks } from '../model/rooms.js';
 import { h, s } from './dom.js';
 
@@ -13,7 +13,8 @@ export const GUTTER = 28; // U numbers
 export const RAIL = 8; // mounting rail on each side
 export const BAY = 300; // usable device width
 export const PAD = 6; // above and below the U space
-const WIDTH = GUTTER + RAIL + BAY + RAIL + 4;
+const RACK_WIDTH = GUTTER + RAIL + BAY + RAIL + 4;
+const STRIP = 18; // a zero-U device fixed beside the rack
 
 export { sortedRacks };
 
@@ -200,8 +201,35 @@ function drawDevice(device, y, ctx) {
   );
 }
 
+/** A zero-U device: a full-height strip beside the rack frame. */
+function drawStrip(device, x, height, ctx) {
+  const { config, onSelect, matchIds, cablingFromId } = ctx;
+  const kind = kindOf(config, device);
+  const selected = ctx.selectedId === device.id;
+  const dim = matchIds && !matchIds.has(device.id);
+  const tooltip = [device.name, device.role, `Zero-U, ${device.mount} side`, device.alert?.text].filter(Boolean).join('\n');
+  const select = () => onSelect({ type: 'device', id: device.id });
+  return s(
+    'svg',
+    {
+      x, y: PAD, width: STRIP - 3, height,
+      class: `device zero-u kind-${kind.id}${device.status === 'planned' ? ' planned' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
+      tabindex: 0, role: 'button', 'aria-label': tooltip.replaceAll('\n', ', '), 'aria-pressed': selected ? 'true' : 'false',
+      'data-device': device.id,
+      onclick: (e) => { e.stopPropagation(); select(); },
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } },
+    },
+    s('title', { text: tooltip }),
+    s('rect', { x: 0.5, y: 0.5, width: STRIP - 4, height: height - 1, rx: 2, class: 'device-body' }),
+    s('rect', { x: 0.5, y: 0.5, width: STRIP - 4, height: 5, rx: 2, fill: kind.color }),
+    s('text', { x: 0, y: 0, class: 'device-text device-name', transform: 'translate(4 11) rotate(90)', text: `${device.name} · ${device.mount === 'left' ? 'L' : 'R'}` })
+  );
+}
+
 function drawRack(rack, devices, ctx) {
   const { config, zoom } = ctx;
+  const strips = (ctx.zeroU.get(rack.id) || []).slice().sort((a, b) => (a.mount === 'left' ? 0 : 1) - (b.mount === 'left' ? 0 : 1));
+  const WIDTH = RACK_WIDTH + strips.length * STRIP;
   const units = rackHeight(rack, config);
   const bottomUp = config.uNumbering !== 'top-down';
   const bodyHeight = units * U;
@@ -239,6 +267,7 @@ function drawRack(rack, devices, ctx) {
         s('line', { x1: GUTTER + RAIL, x2: GUTTER + RAIL + BAY, y1: y + U, y2: y + U, class: 'u-line' })
       );
     }
+    strips.forEach((device, i) => svg.append(drawStrip(device, RACK_WIDTH + i * STRIP, bodyHeight, ctx)));
     for (const device of shown) {
       const height = deviceHeight(device);
       if (device.u < 1 || device.u + height - 1 > units) continue; // reported in Issues
@@ -253,6 +282,7 @@ function drawRack(rack, devices, ctx) {
 
   const used = devices.reduce((n, d) => n + deviceHeight(d), 0);
   const watts = rackWatts(ctx.site, rack.id);
+  const weight = rackWeight(ctx.site, rack.id);
   return h(
     'section',
     { class: `rack${ctx.selectedRackId === rack.id ? ' selected' : ''}` },
@@ -273,7 +303,8 @@ function drawRack(rack, devices, ctx) {
           },
         })
       ),
-      h('span', { class: 'rack-meta', text: `${used} of ${units}U used${watts ? ` · ${formatWatts(watts)}` : ''}`, title: watts ? 'Space used, and the recorded power draw of everything in this rack' : null })
+      h('span', { class: 'rack-meta', text: `${used} of ${units}U used${watts ? ` · ${formatWatts(watts)}` : ''}${weight ? ` · ${weight} kg` : ''}`,
+        title: [watts ? `Recorded power draw ${formatWatts(watts)}, about ${btuPerHour(watts).toLocaleString()} BTU/h of heat` : null, weight ? `Recorded weight ${weight} kg${rack.maxWeightKg ? ` of ${rack.maxWeightKg} kg allowed` : ''}` : null].filter(Boolean).join('\n') || null })
     ),
     svg
   );
@@ -336,11 +367,17 @@ export function renderRacks(container, ctx) {
   // Which ports have a cable, looked up once for every device drawn.
   ctx = { ...ctx, cabled: new Set(site.cables.flatMap((c) => [c.a, c.b]).filter((e) => e.port).map((e) => `${e.device}|${e.port}`)) };
   const byRack = new Map();
+  const zeroU = new Map();
   for (const device of site.devices) {
+    if (isZeroU(device)) {
+      if (!zeroU.has(device.rack)) zeroU.set(device.rack, []);
+      zeroU.get(device.rack).push(device);
+    }
     if (!isRacked(device)) continue;
     if (!byRack.has(device.rack)) byRack.set(device.rack, []);
     byRack.get(device.rack).push(device);
   }
+  ctx = { ...ctx, zeroU };
   let groups = rackGroups(site);
   if (scope?.racks) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => scope.racks.includes(r.id)) })).filter((g) => g.racks.length);
   else if (scope?.rack) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => r.id === scope.rack) })).filter((g) => g.racks.length);
