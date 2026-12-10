@@ -3,6 +3,7 @@
 // over a position where the device fits.
 
 import { deviceFace, deviceHeight, fits, isRacked, isZeroU } from '../model/placement.js';
+import { groupTargets } from '../model/edit.js';
 import { BAY, GUTTER, PAD, RAIL, U, rowOfU, uOfRow } from './racks.js';
 import { h, s } from './dom.js';
 
@@ -20,7 +21,7 @@ const SOURCES = '[data-resize],[data-device],[data-drag-device],[data-drag-gener
  *   unrack: (deviceId: string) => void,
  * }} options
  */
-export function installDrag({ getState, canEdit, getPalette, place, create, resize, unrack }) {
+export function installDrag({ getState, canEdit, getPalette, place, create, resize, unrack, groupOf = () => null }) {
   let drag = null;
 
   const rackSvgs = () => [...document.querySelectorAll('svg.rack-svg')];
@@ -55,8 +56,10 @@ export function installDrag({ getState, canEdit, getPalette, place, create, resi
     const height = deviceHeight(device);
     const rect = source.getBoundingClientRect();
     const inRack = Boolean(source.dataset.device);
+    // Dragging one of several selected devices moves them all together.
+    const group = inRack && isRacked(device) ? groupOf(device.id) : null;
     return {
-      ...base, mode: 'move', device, name: device.name, height, face: deviceFace(device),
+      ...base, mode: 'move', device, group, name: group ? `${device.name} +${group.length - 1}` : device.name, height, face: deviceFace(device),
       // Where on the device it was grabbed: X in screen pixels, Y in rack units.
       grabX: inRack ? e.clientX - rect.left : (BAY * zoom) / 2,
       grabY: inRack ? (e.clientY - rect.top) / (rect.height / (height * U)) : (height * U) / 2,
@@ -102,9 +105,9 @@ export function installDrag({ getState, canEdit, getPalette, place, create, resi
       const row = Math.round(((e.clientY - rect.top) / scale - drag.grabY - PAD) / U);
       const u = uOfRow(row, drag.height, units, bottomUp);
       const rack = site.racks.find((r) => r.id === svg.dataset.rack);
-      const ok = Boolean(rack) && fits(site, config, rack, {
-        u, height: drag.height, face: drag.face, ignoreId: drag.device?.id,
-      });
+      const ok = Boolean(rack) && (drag.group && !e.altKey
+        ? Boolean(groupTargets(site, config, drag.group, drag.device.id, rack.id, u))
+        : fits(site, config, rack, { u, height: drag.height, face: drag.face, ignoreId: drag.device?.id }));
       return { svg, rackId: svg.dataset.rack, row, u, height: drag.height, ok };
     }
     return null;
@@ -168,7 +171,7 @@ export function installDrag({ getState, canEdit, getPalette, place, create, resi
       if (target?.ok && target.height !== deviceHeight(done.device)) resize(done.device.id, target.u, target.height);
     } else if (target) {
       if (!target.ok) return;
-      if (done.device) place(done.device.id, target.rackId, target.u, { plan: e.altKey });
+      if (done.device) place(done.device.id, target.rackId, target.u, { plan: e.altKey, group: e.altKey ? null : done.group });
       else create(done.proto, target.rackId, target.u);
     } else if (done.device && isRacked(done.device)) {
       const under = document.elementFromPoint(e.clientX, e.clientY);

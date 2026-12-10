@@ -62,6 +62,14 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   Empty cells change nothing, missing racks are created, and a device that
   does not fit where the row says is kept and listed. You see a summary before
   anything changes, and one undo reverses the import.
+  The import follows the columns the file has. Besides the export's own, it
+  reads `IP`, `MAC`, `VLAN` (the device's first ordinary port, added if it has
+  none), `IPMI IP`, `IPMI MAC` (its IPMI port, added if missing), `Ports`
+  (`2 x 10G RJ45, 1 x 1G RJ45 (IPMI)`, for a device with no ports yet),
+  `CPU`, `CPUs`, `Cores` (per CPU), `GHz`, `RAM` (`8 x 32GB DDR4`), `Storage`
+  (`2 x 960GB SSD, 4 x 8TB HDD`), `Motherboard`, `BIOS`, `Software`,
+  `Power draw (W)`, `Weight (kg)` and `Depth`. Any other column is kept as an
+  extra field named after its heading; the preview lists those.
 - Devices with status **Planned** are drawn as dashed outlines. **Hide
   planned** at the bottom right shows the layout as installed; **Mark as
   installed** is in the device's details.
@@ -86,13 +94,22 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   search box, so they can be typed too: `status:failed`, `kind:switch`,
   `tag:prod`, `rack:108`, `owner:"ops team"`, `warranty:expired`,
   `warranty:90` (ends within 90 days), `no:serial`, `has:alert`.
-- **Select several devices:** Ctrl+click or Shift+click devices, use "Select
-  all N matches" under the search box, or select a rack and press Ctrl+A. The
+- **Select several devices:** Ctrl+click devices one at a time, Shift+click
+  to take everything from the last device selected to the one clicked (same
+  rack), use "Select all N matches" under the search box, or select a rack and
+  press Ctrl+A. Drag any one of them and they all move together, keeping their
+  spacing; the drop is refused unless every one fits. The
   details panel then sets status, kind, owner, tags and warranty date on all of
   them, or unracks, deletes, copies or prints labels for them.
 - **Copy and paste:** Ctrl+C copies the selected devices and the cables
   between them; Ctrl+V pastes them beside the originals, or into the rack you
   select first. Serials, addresses, hostnames and status are not copied.
+  The copy is kept in the browser, so it survives a reload and can be pasted
+  into another layout opened on the same site.
+- **Cut and paste:** Ctrl+X marks the selected devices (they fade), then
+  select a rack and press Ctrl+V to move them there with their cables and
+  every detail, at the same units where free, else the first space each fits.
+  Nothing moves until you paste, and nothing moves if they do not all fit.
   **Duplicate rack** in a rack's details copies a whole rack.
 - **Labels:** "Print labels" in the Cables view prints two labels per cable
   listed, one for each end; "Label" on a device, or "Print labels" on a

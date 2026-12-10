@@ -1064,6 +1064,7 @@ function bulkForm(devices, site, config, actions) {
       'div',
       { class: 'form-actions' },
       h('button', { type: 'button', text: 'Copy', title: 'Copy these devices and the cables between them (Ctrl+C), then paste with Ctrl+V', onclick: () => actions.copy(ids) }),
+      h('button', { type: 'button', text: 'Cut', title: 'Cut these devices (Ctrl+X), then select a rack and press Ctrl+V to move them there', onclick: () => actions.cut(ids) }),
       h('button', { type: 'button', text: 'Print labels', onclick: () => actions.deviceLabels(ids) }),
       h('button', { type: 'button', text: 'Unrack', onclick: () => each((d, draft) => unrackDevice(draft, d.id)) }),
       h('button', { type: 'button', class: 'danger', text: `Delete ${devices.length}`, onclick: () => actions.deleteDevices(ids) })

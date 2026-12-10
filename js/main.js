@@ -8,7 +8,7 @@ import { fetchJson, fetchOptionalJson, readJsonFile } from './io/load.js';
 import { findByName, readAddress } from './io/source.js';
 import { clearWorking, loadWorking, saveWorking, setWorkingSource } from './io/working.js';
 import {
-  addDevice, addRack, cablesOf, cancelPlannedMove, canPlanMove, carryOutMove, copyDevices, planMove, duplicateRack, mountZeroU, pasteDevices, placeDevice, removeDevice, templateProto, unrackDevice,
+  addDevice, addRack, cablesOf, cancelPlannedMove, canPlanMove, carryOutMove, copyDevices, planMove, duplicateRack, moveDevicesTo, moveGroup, mountZeroU, pasteDevices, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
 import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
@@ -196,6 +196,9 @@ async function importCsvFile(file) {
   if (trial.error) return showMessage(`${file.name}: ${trial.error}`);
   if (!trial.created && !trial.updated) return showMessage(`${file.name} has no device rows.`);
   const details = [
+    trial.extraColumns.length
+      ? `${trial.extraColumns.length === 1 ? 'Column' : 'Columns'} kept as extra fields: ${trial.extraColumns.slice(0, 8).join(', ')}${trial.extraColumns.length > 8 ? '…' : ''}`
+      : null,
     trial.racks.length ? `Creates ${plural(trial.racks.length, 'rack')}: ${trial.racks.join(', ')}` : null,
     ...trial.notes.slice(0, 12),
     trial.notes.length > 12 ? `…and ${trial.notes.length - 12} more notes` : null,
@@ -647,11 +650,19 @@ function selectOrConnect(selection, event) {
     return cabling.kind ? drawClick(selection.id) : finishCabling(selection.id);
   }
   if (cabling?.kind) return; // while adding cables, clicks elsewhere do nothing
-  // Ctrl+click or Shift+click adds a device to, or takes it out of, a multi-selection.
+  // Ctrl+click adds a device to, or takes it out of, a multi-selection.
+  // Shift+click adds everything from the last device selected to this one, when they share a rack.
   if (selection?.type === 'device' && event && (event.ctrlKey || event.metaKey || event.shiftKey) && !cabling) {
-    const { selected, multi } = store.state;
+    const { selected, multi, site } = store.state;
     const now = new Set(multi.length ? multi : selected?.type === 'device' ? [selected.id] : []);
-    if (now.has(selection.id)) now.delete(selection.id);
+    const anchor = site.devices.find((d) => d.id === (selected?.type === 'device' ? selected.id : multi.at(-1)));
+    const clicked = site.devices.find((d) => d.id === selection.id);
+    if (event.shiftKey && anchor && clicked && anchor.id !== clicked.id && isRacked(anchor) && isRacked(clicked) && anchor.rack === clicked.rack) {
+      const [low, high] = [Math.min(anchor.u, clicked.u), Math.max(anchor.u, clicked.u)];
+      for (const d of site.devices) if (isRacked(d) && d.rack === anchor.rack && d.u >= low && d.u <= high) now.add(d.id);
+      now.delete(clicked.id);
+      now.add(clicked.id); // last, so the next Shift+click extends from here
+    } else if (now.has(selection.id)) now.delete(selection.id);
     else now.add(selection.id);
     return selectMany([...now]);
   }
@@ -664,22 +675,95 @@ function selectMany(ids) {
   store.set({ selected: null, multi: ids });
 }
 
-let clipboard = null; // devices copied with Ctrl+C, and the cables between them
+// Devices copied (Ctrl+C) or cut (Ctrl+X), and the cables between them. Kept
+// in this browser's storage as well, so it survives a reload and can be
+// pasted into another layout or tab of this site.
+const CLIP_KEY = 'rack:clipboard';
+let clipboard = null;
+
+function setClipboard(clip) {
+  clipboard = clip;
+  try {
+    if (clip) localStorage.setItem(CLIP_KEY, JSON.stringify(clip));
+    else localStorage.removeItem(CLIP_KEY);
+  } catch {
+    // Storage is full or unavailable: the copy still works within this page.
+  }
+}
+
+function getClipboard() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(CLIP_KEY) || 'null');
+    const valid = stored && Array.isArray(stored.devices) && Array.isArray(stored.cables) &&
+      stored.devices.every((d) => d && typeof d === 'object' && typeof d.id === 'string' && typeof d.name === 'string') &&
+      stored.cables.every((c) => c && typeof c.a?.device === 'string' && typeof c.b?.device === 'string');
+    clipboard = valid ? stored : null;
+  } catch {
+    // Unreadable storage: keep what this page copied.
+  }
+  return clipboard;
+}
+
+/** The ids of the devices cut and waiting to be pasted, if they are in this layout. */
+let clipboardRead = false;
+function cutIds() {
+  if (!clipboardRead) {
+    clipboardRead = true;
+    getClipboard(); // what was cut before a reload is still waiting
+  }
+  if (!clipboard?.cut || !store.state.site) return new Set();
+  const here = new Map(store.state.site.devices.map((d) => [d.id, d.name]));
+  const all = clipboard.devices.every((d) => here.get(d.id) === d.name);
+  return all ? new Set(clipboard.devices.map((d) => d.id)) : new Set();
+}
+
+function cutSelection(ids) {
+  const { site, selected, multi } = store.state;
+  const list = ids ?? (multi.length ? multi : selected?.type === 'device' ? [selected.id] : []);
+  if (!list.length) return false;
+  setClipboard({ ...copyDevices(site, list), cut: true });
+  store.refresh();
+  showMessage(`Cut ${plural(clipboard.devices.length, 'device')}. Select a rack and press Ctrl+V to move ${clipboard.devices.length === 1 ? 'it' : 'them'} there. Nothing moves until you paste.`, 'info', { timeout: 6000 });
+  return true;
+}
 
 function copySelection(ids) {
   const { site, selected, multi } = store.state;
   const list = ids ?? (multi.length ? multi : selected?.type === 'device' ? [selected.id] : []);
   if (!list.length) return false;
-  clipboard = copyDevices(site, list);
+  setClipboard(copyDevices(site, list));
+  store.refresh();
   showMessage(`Copied ${plural(clipboard.devices.length, 'device')}${clipboard.cables.length ? ` and ${plural(clipboard.cables.length, 'cable')}` : ''}. Select a rack and press Ctrl+V to paste there, or just Ctrl+V to paste beside the originals.`, 'info', { timeout: 6000 });
   return true;
 }
 
 function pasteClipboard() {
-  if (!clipboard) return false;
-  const { selected, config } = store.state;
+  if (!getClipboard() || !store.state.site) return false;
+  const { selected, config, site } = store.state;
+  const rackId = selected?.type === 'rack' ? selected.id : null;
+  const here = cutIds();
+  if (here.size) {
+    // Cut from this layout: the devices themselves move, with their cables and every detail.
+    const rack = site.racks.find((r) => r.id === rackId);
+    if (!rack) {
+      showMessage('Select the rack to move the cut devices into (click its name), then press Ctrl+V.', 'info', { timeout: 6000 });
+      return true;
+    }
+    const ids = [...here];
+    if (!store.change((draft) => moveDevicesTo(draft, config, ids, rack.id))) {
+      warn(`Rack ${rack.name} does not have room for all ${plural(ids.length, 'cut device')}. Nothing was moved.`);
+      return true;
+    }
+    setClipboard(null);
+    selectMany(ids.filter((id) => !store.state.site.devices.find((d) => d.id === id)?.chassis));
+    showMessage(`Moved ${plural(ids.length, 'device')} to rack ${rack.name}.`, 'info', { timeout: 5000 });
+    return true;
+  }
   let made = [];
-  store.change((draft) => { made = pasteDevices(draft, config, clipboard, { rackId: selected?.type === 'rack' ? selected.id : null }); });
+  // Cut from another layout: there is nothing here to move, so they arrive complete, as they were.
+  const full = Boolean(clipboard.cut);
+  store.change((draft) => { made = pasteDevices(draft, config, clipboard, { rackId, full }); });
+  if (full) setClipboard(null);
   const loose = made.filter((d) => !d.rack && !d.chassis).length;
   selectMany(made.filter((d) => !d.chassis).map((d) => d.id));
   showMessage(`Pasted ${plural(made.length, 'device')}${loose ? `; ${loose} did not fit and ${loose === 1 ? 'is' : 'are'} in the unracked list` : ''}.`, 'info', { timeout: 5000 });
@@ -873,6 +957,7 @@ const actions = {
     downloadText(standaloneSvg(svg, { title: `Rack ${rack.name}${store.state.face === 'rear' ? ' (rear)' : ''}` }), `rack-${rack.name.replace(/[^\w.-]+/g, '_')}.svg`, 'image/svg+xml');
   },
   copy: (ids) => copySelection(ids),
+  cut: (ids) => cutSelection(ids),
   deviceLabels(ids) {
     const { site } = store.state;
     showLabels({ title: 'Device labels', labels: deviceLabels(site, ids.map((id) => site.devices.find((d) => d.id === id)).filter(Boolean)) });
@@ -1035,6 +1120,7 @@ function render(state) {
       : view.focus.size > 1 && state.cableMode === 'selected' && !state.cabling ? view.focus : null,
     selectedId: selected?.type === 'device' ? selected.id : null,
     multiIds: new Set(state.multi),
+    cutIds: cutIds(),
     selectedRackId: selected?.type === 'rack' ? selected.id : null,
     onSelect: selectOrConnect,
     cablingFromId: state.cabling?.from?.device ?? null,
@@ -1315,6 +1401,7 @@ function wireControls() {
       return store.redo();
     }
     if (mod && !typing && canEdit() && e.key.toLowerCase() === 'c' && !String(getSelection()) && copySelection()) return e.preventDefault();
+    if (mod && !typing && canEdit() && e.key.toLowerCase() === 'x' && !String(getSelection()) && cutSelection()) return e.preventDefault();
     if (mod && !typing && canEdit() && e.key.toLowerCase() === 'v' && pasteClipboard()) return e.preventDefault();
     if (mod && !typing && e.key.toLowerCase() === 'a' && store.state.view === 'racks' && store.state.selected?.type === 'rack') {
       e.preventDefault();
@@ -1354,7 +1441,13 @@ function wireControls() {
     getState: () => store.state,
     canEdit: () => canEdit() && store.state.source !== null && !store.state.cabling,
     getPalette: palette,
-    place: (id, rackId, u, { plan = false } = {}) => {
+    groupOf: (id) => (store.state.multi.length > 1 && store.state.multi.includes(id) ? [...store.state.multi] : null),
+    place: (id, rackId, u, { plan = false, group = null } = {}) => {
+      if (group) {
+        // One of several selected devices was dragged: they all move by the same amount.
+        if (!store.change((draft) => moveGroup(draft, store.state.config, group, id, rackId, u))) warn('The selected devices do not all fit there.');
+        return;
+      }
       // Alt+drag records where the device is going and leaves it where it is.
       const device = store.state.site.devices.find((d) => d.id === id);
       if (plan && canPlanMove(device)) {
@@ -1409,6 +1502,12 @@ function wireControls() {
   });
 
   window.addEventListener('pagehide', () => persistTimer && persistNow());
+  // Another tab copied, cut or pasted: follow it, so cut marks here stay true.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== CLIP_KEY) return;
+    getClipboard();
+    store.refresh();
+  });
 }
 
 /**

@@ -2622,3 +2622,13 @@ details.inspector-section details.inspector-section {
     stroke: #fff;
   }
 }
+
+/* ---- cut, waiting to be pasted ---- */
+
+.device.cut {
+  opacity: 0.45;
+}
+
+.device.cut > .device-body {
+  stroke-dasharray: 3 3;
+}

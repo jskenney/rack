@@ -170,7 +170,7 @@ function drawDevice(device, y, ctx) {
       y,
       width: BAY,
       height,
-      class: `device kind-${kind.id}${device.status === 'planned' ? ' planned' : ''}${device.planned ? ' moving' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
+      class: `device kind-${kind.id}${device.status === 'planned' ? ' planned' : ''}${device.planned ? ' moving' : ''}${ctx.cutIds?.has(device.id) ? ' cut' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
       tabindex: 0,
       role: 'button',
       'aria-label': tooltip.replaceAll('\n', ', '),

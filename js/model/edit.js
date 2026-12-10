@@ -238,18 +238,22 @@ export function copyDevices(site, ids) {
  * Whatever cannot be placed is added as unracked.
  * @returns {object[]} the new devices
  */
-export function pasteDevices(site, config, clip, { rackId = null, keepPositions = false, suffix = ' copy' } = {}) {
+export function pasteDevices(site, config, clip, { rackId = null, keepPositions = false, suffix = ' copy', full = false } = {}) {
   const rack = rackId ? find(site.racks, rackId) : null;
   const ids = new Map();
   const made = [];
   for (const original of clip.devices) {
     const copy = structuredClone(original);
     const where = { rack: copy.rack, u: copy.u, mount: copy.mount, chassis: copy.chassis, bay: copy.bay };
-    for (const key of UNIQUE_FIELDS) delete copy[key];
+    // `full` is for devices cut from another layout: they arrive as they were, serials and addresses included.
+    for (const key of full ? ['planned', 'chassis', 'bay'] : UNIQUE_FIELDS) delete copy[key];
     for (const key of ['rack', 'u', 'mount']) delete copy[key];
-    if (copy.motherboard) delete copy.motherboard.serial;
-    for (const list of COMPONENT_LISTS) for (const item of copy[list] || []) delete item.serial;
-    copy.name = `${original.name}${suffix}`;
+    if (!full) {
+      if (copy.motherboard) delete copy.motherboard.serial;
+      for (const list of COMPONENT_LISTS) for (const item of copy[list] || []) delete item.serial;
+    }
+    if (copy.template && !site.templates?.some((t) => t.id === copy.template)) delete copy.template; // from another layout
+    copy.name = full ? original.name : `${original.name}${suffix}`;
     copy.id = newId('d');
     ids.set(original.id, copy.id);
     site.devices.push(copy);
@@ -281,6 +285,67 @@ export function pasteDevices(site, config, clip, { rackId = null, keepPositions 
     site.cables.push(copy);
   }
   return made.map(([copy]) => copy);
+}
+
+/**
+ * Where each device of a group lands when one of them (`leadId`) is dragged
+ * to `u` of `rackId`: all shift by the same number of units; those in the
+ * lead's rack go to the target rack, the others stay in their own. Returns
+ * null if any would leave its rack or land on a device outside the group.
+ */
+export function groupTargets(site, config, ids, leadId, rackId, u) {
+  const lead = find(site.devices, leadId);
+  if (!lead || !isRacked(lead)) return null;
+  const moving = new Set(ids);
+  const delta = u - lead.u;
+  const targets = [];
+  for (const device of site.devices) {
+    if (!moving.has(device.id) || device.chassis || !isRacked(device)) continue;
+    const rack = find(site.racks, device.rack === lead.rack ? rackId : device.rack);
+    if (!rack) return null;
+    const probe = { rack: rack.id, u: device.u + delta, height: deviceHeight(device), face: deviceFace(device) };
+    if (probe.u < 1 || probe.u + probe.height - 1 > rackHeight(rack, config)) return null;
+    if (site.devices.some((d) => !moving.has(d.id) && isRacked(d) && d.rack === rack.id && devicesOverlap(probe, d))) return null;
+    targets.push({ id: device.id, rack: rack.id, u: probe.u });
+  }
+  return targets.length ? targets : null;
+}
+
+/** Move a group of selected devices together (see groupTargets). Returns false, changing nothing, if they do not all fit. */
+export function moveGroup(site, config, ids, leadId, rackId, u) {
+  const targets = groupTargets(site, config, ids, leadId, rackId, u);
+  if (!targets) return false;
+  for (const t of targets) {
+    const device = find(site.devices, t.id);
+    device.rack = t.rack;
+    device.u = t.u;
+  }
+  return true;
+}
+
+/**
+ * Move devices that were cut into a rack: each at its own units when they
+ * are free there, else the first place it fits. Nodes travel with their
+ * chassis. Returns false, changing nothing that matters, if one has no room
+ * (the caller discards the attempt).
+ */
+export function moveDevicesTo(site, config, ids, rackId) {
+  const rack = find(site.racks, rackId);
+  if (!rack) return false;
+  const wanted = new Set(ids);
+  const movers = site.devices.filter((d) => wanted.has(d.id) && !(d.chassis && wanted.has(d.chassis)));
+  const was = movers.map((d) => ({ u: d.u, mount: d.mount, zero: isZeroU(d) }));
+  for (const d of movers) unrackDevice(site, d.id); // out of the way first, so they can trade places
+  for (const [i, device] of movers.entries()) {
+    if (was[i].zero) {
+      mountZeroU(site, device.id, rack.id, was[i].mount);
+      continue;
+    }
+    const size = { height: deviceHeight(device), face: deviceFace(device), ignoreId: device.id };
+    const u = Number.isInteger(was[i].u) && fits(site, config, rack, { ...size, u: was[i].u }) ? was[i].u : firstFit(site, config, rack, size);
+    if (u == null || !placeDevice(site, config, device.id, rack.id, u)) return false;
+  }
+  return true;
 }
 
 /** A second rack like this one: same size, devices at the same units, and the cables among them. */

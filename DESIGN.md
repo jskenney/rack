@@ -803,7 +803,19 @@ punctuation; other columns are ignored; comma, semicolon or tab separated.
   says is still imported (new ones as unracked) and the reason is listed.
 - The import is tried on a copy first; the dialog shows the counts and notes
   before anything changes. Applying it is one undo step.
-- Hardware, ports and addresses are not imported.
+- The import follows the columns present. Beyond the export's columns:
+  `IP`, `MAC`, `VLAN` set the first port that is not IPMI, management,
+  console or power (a one-port group is added when there is none);
+  `IPMI IP`, `IPMI MAC` set the IPMI port, else a management port, else add
+  `1 × 1G RJ45 (IPMI)`; `IP addresses` reads the export's
+  `port: address; …` by port name; `Ports` takes the port shorthand, only on
+  a device with no network ports; `CPU`, `CPUs`, `Cores`, `GHz` fill the first
+  CPU line; `RAM` and `Storage` replace those lists from `N x size type`;
+  `Motherboard`, `BIOS`, `BMC firmware`, `Software`, `Power draw (W)`,
+  `Weight (kg)`, `Depth`.
+- A column that is not recognised becomes an entry of the device's `custom`
+  fields under its heading, and the preview names those columns. The export's
+  `Hardware` summary column is skipped.
 
 ### 5.12 Planned devices
 
@@ -957,6 +969,29 @@ if the save added it.
   restore is refused and nothing changes.
 - Items put back are appended to their lists, so list order in the JSON may
   differ from the original. Explorer arrangements are not restored.
+
+### 5.21 Group moves, and cut and paste
+
+- **Range:** Shift+click adds every racked device between the last one
+  selected and the one clicked, when both are in the same rack; otherwise it
+  adds the one device. Ctrl+click toggles one.
+- **Group drag:** dragging a device that is part of a multi-selection moves
+  the whole selection by the same number of units. Those in the dragged
+  device's rack go to the rack it is dropped in; selected devices in other
+  racks shift within their own. Members may pass through each other's old
+  places; the drop is refused if any would leave its rack or land on a device
+  outside the group. One undo step. Alt still plans a move for the one device.
+- **Clipboard:** copy and cut are stored under `rack:clipboard` in the
+  browser's local storage as well as in memory, so a paste works after a
+  reload and in another layout or tab on the same site. What is read back is
+  checked for shape before use.
+- **Cut:** marks the devices; nothing changes until paste. Pasting with a
+  rack selected moves the devices themselves (same ids, cables, every field),
+  at their own units where free, else first fit; if one has no room, nothing
+  moves. The clipboard is then emptied.
+- **Cut into another layout:** the devices are not in that layout, so they
+  are added complete (serials and addresses kept) and the clipboard emptied.
+  The layout they came from is not changed.
 
 ## 6. Scale
 
