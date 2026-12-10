@@ -164,3 +164,26 @@ export function pickSocket(site, config, device, kind = {}, exclude = null) {
   const what = kind.connector ? [kind.speed, kind.connector].filter(Boolean).join(' ') : '';
   return { error: `${device.name} has no free ${what ? `${what} ` : ''}port.` };
 }
+
+/**
+ * Devices cabled directly to `deviceId`, in the order of its own ports
+ * (device-level cables last). A patch panel counts as a device in its own
+ * right; nothing is looked through.
+ */
+export function neighbours(site, deviceId) {
+  const device = find(site.devices, deviceId);
+  if (!device) return [];
+  const order = new Map(expandPorts(device).map((p, i) => [p.id, i]));
+  const rank = (end) => (end.port && order.has(end.port) ? order.get(end.port) : Infinity);
+  const seen = new Map(); // other device id -> best (lowest) port position
+  for (const cable of site.cables) {
+    for (const [here, there] of [[cable.a, cable.b], [cable.b, cable.a]]) {
+      if (here.device !== deviceId || there.device === deviceId) continue;
+      seen.set(there.device, Math.min(seen.get(there.device) ?? Infinity, rank(here)));
+    }
+  }
+  return [...seen.entries()]
+    .sort((x, y) => x[1] - y[1])
+    .map(([id]) => find(site.devices, id))
+    .filter(Boolean);
+}

@@ -516,7 +516,7 @@ A three-way control in the rack view sets which cables are drawn:
 - **All** — every cable in the layout.
 - **Selected** (default) — cables of the selected or hovered device, or the
   run of the selected cable.
-- **Hidden** — none, including on hover.
+- **None** — no cables, including on hover.
 
 ### 5.6.2 Cabling explorer
 
@@ -528,8 +528,10 @@ device.
   drawn large with its individual ports, grouped as its port groups define and
   labelled with port names. Cables are drawn port to port. A device cabled
   without a port has a single device-level attachment point.
-- **Patch panels:** a panel the device connects through is shown, with front
-  and rear sides, and so is the device at the far end of the run.
+- **Patch panels** are devices in their own right; nothing is looked through.
+  Exploring a switch shows the switch and the panel it is cabled to. Exploring
+  a panel shows the panel, with front and rear sides, and everything cabled to
+  either side.
 - **Moving a cable:** drag either end of a cable to any free port on any
   device on screen. Occupied ports refuse the drop; a connector mismatch
   warns but is allowed. Each move is one undo step.
@@ -537,7 +539,9 @@ device.
   a cable; select a cable to edit or delete it.
 - **Bringing devices in:** a search box adds any other device to the screen,
   so a cable can be moved to a device not yet connected. Added devices stay
-  until removed or the explorer is pointed at a different device.
+  until removed or the explorer is pointed at a different device. A port
+  cabled to a device that is not on screen is drawn dashed; clicking it
+  brings that device on.
 - **Changing focus:** clicking another device's name makes it the centre.
 - **Layout:** the chosen device on the left, connected devices stacked on the
   right in port order, scrolling when there are many.

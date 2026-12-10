@@ -2,7 +2,7 @@ import { mergeConfig } from '../js/config.js';
 import { toCsv } from '../js/io/export.js';
 import {
   addCable, cableAt, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, removeCable,
-  pickSocket, setCableEnd, socketChoices,
+  neighbours, pickSocket, setCableEnd, socketChoices,
 } from '../js/model/cables.js';
 import { findIssues, parseSite } from '../js/model/schema.js';
 import { describeTrace, farEndFrom, traceCable } from '../js/model/trace.js';
@@ -102,6 +102,19 @@ test('cables: a cable kind picks the first free matching port at each end', () =
   equal(pickSocket(s, config, p1, rj).end, { device: 'p1', port: 'g:1' }, 'panel ports have no speed and still match');
   equal(pickSocket(s, config, p1, rj, { device: 'p1', port: 'g:1' }).end, { device: 'p1', port: 'g:1', side: 'rear' }, 'the pending end is not offered again');
   equal(pickSocket(s, config, sw, { label: 'Other cable' }).end.port, 'g:2', 'no connector: any free port');
+});
+
+test('cables: neighbours are direct only, in port order, panels included', () => {
+  const s = site();
+  addCable(s, end('sw', 'g:3'), end('srv', 'g:1'));
+  addCable(s, end('sw', 'g:1'), end('p1', 'g:5'));
+  addCable(s, end('p1', 'g:5', 'rear'), end('p2', 'g:5', 'rear'));
+  addCable(s, end('sw'), end('bare'));
+  addCable(s, end('sw', 's:1'), end('srv', 'g:2'));
+  equal(neighbours(s, 'sw').map((d) => d.name), ['PP1', 'web-01', 'old-box'], 'PP2 is beyond the panel, so not shown');
+  equal(neighbours(s, 'p1').map((d) => d.name).sort(), ['PP2', 'sw-01'], 'a panel sees both of its sides');
+  equal(neighbours(s, 'p2').map((d) => d.name), ['PP1']);
+  equal(neighbours(s, 'nope'), []);
 });
 
 test('trace: follows a run through any number of panels, from any segment', () => {

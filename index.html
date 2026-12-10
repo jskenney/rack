@@ -16,8 +16,14 @@
     <span id="views" class="button-group segmented" role="group" aria-label="View" hidden>
       <button id="view-racks" type="button" aria-pressed="true">Racks</button>
       <button id="view-cables" type="button" aria-pressed="false">Cables</button>
+      <button id="view-explorer" type="button" aria-pressed="false" title="One device and everything cabled to it, port by port">Explorer</button>
     </span>
-    <label id="all-cables-box" class="check" hidden><input id="all-cables" type="checkbox"> Show all cables</label>
+    <span id="cable-mode" class="button-group segmented" role="group" aria-label="Cables shown in the rack view" hidden>
+      <span class="group-label">Show cables</span>
+      <button type="button" data-mode="all" aria-pressed="false">All</button>
+      <button type="button" data-mode="selected" aria-pressed="true" title="Cables of the selected or hovered device">Selected</button>
+      <button type="button" data-mode="hidden" aria-pressed="false">None</button>
+    </span>
     <span class="spacer"></span>
     <div id="search-box" class="search" hidden>
       <input id="search" type="search" placeholder="Search devices  ( / )" aria-label="Search devices" autocomplete="off">
@@ -55,6 +61,7 @@
       </div>
       <div id="racks" class="racks" hidden></div>
       <div id="schedule" class="schedule-view" hidden></div>
+      <div id="explorer" class="explorer" hidden></div>
     </div>
 
     <aside id="inspector" class="side-panel inspector" aria-label="Details" hidden></aside>

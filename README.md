@@ -23,8 +23,12 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   with `cableKinds` in `config.json`.
 - For one cable from a particular port, select a device, open **Connections**,
   choose the port and **Connect to…**, then click the other device.
-- Selecting or hovering a device shows its cables; **Show all cables** shows
-  every one.
+- **Show cables** in the rack view switches between all cables, those of the
+  selected or hovered device, and none.
+- The **Explorer** view (or a double-click on a device) shows one device and
+  everything cabled to it, port by port. Drag a cable end to another port to
+  move it, or drag from one free port to another to add a cable. Patch panels
+  appear as devices in their own right.
 - Patch-panel ports take one cable on the front and one on the rear; selecting
   any cable in a run highlights the whole run end to end.
 - The **Cables** view lists every cable, sortable and searchable, with a CSV
@@ -60,7 +64,8 @@ Then open `http://localhost:8000/`. Tests run in the browser at
 
 ## Status
 
-Stages 1 to 4 of the build order: loading, rack view, editing racks and
+Stages 1 to 5 of the build order: loading, rack view, editing racks and
 devices, drag and drop, undo, autosave and download, asset and hardware
-detail, port groups, templates, search, cabling, patch-panel tracing and the
-cable schedule. Rooms and rows, the floor view, printing and exports follow.
+detail, port groups, templates, search, cabling, patch-panel tracing, the
+cable schedule and the cabling explorer. Rooms and rows, the floor view,
+printing and exports follow.

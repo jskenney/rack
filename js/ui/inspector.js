@@ -423,7 +423,9 @@ function connectionsSection(device, site, config, actions, editable) {
       { class: 'item-row' },
       from,
       h('button', { type: 'button', class: 'small', text: 'Connect to…', title: 'Then click the device at the other end',
-        onclick: () => actions.startCabling(endFromKey(device.id, from.value)) })
+        onclick: () => actions.startCabling(endFromKey(device.id, from.value)) }),
+      h('button', { type: 'button', class: 'small', text: 'Explore cabling', title: 'See this device and everything cabled to it, port by port',
+        onclick: () => actions.explore(device.id) })
     );
   }
   const body = [
