@@ -720,6 +720,9 @@ For sites larger than fit on screen as elevations.
   enough for its racks. The rack view orders each row by space.
 - Rooms and rows are renamed and deleted here; deleting one keeps its racks,
   which become unassigned.
+- Racks can be ticked (a box in the tile's corner, or Ctrl/Shift+click) and
+  opened together in the rack view as a chosen set; `?racks=a,b` does the
+  same from a link. The set is not saved in the layout.
 - The view is always available: with no rooms it lists the racks as
   unassigned and offers "Add room". (This replaces the earlier idea of
   hiding the view until rooms exist, which left no way to create the first.)

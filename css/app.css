@@ -2228,3 +2228,44 @@ details.inspector-section details.inspector-section {
   gap: 12px;
   margin: 12px 0 2px;
 }
+
+/* ---- choosing several racks to view together ---- */
+
+.floor-pick {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 14px;
+  text-align: center;
+  opacity: 0;
+}
+
+.floor-tile:hover .floor-pick,
+.floor-tile:focus-visible .floor-pick,
+.floor-tile.picked .floor-pick,
+.floor.picking .floor-pick {
+  opacity: 1;
+}
+
+.floor-tile.picked .floor-pick {
+  background: var(--accent, #2f6fd6);
+  border-color: var(--accent, #2f6fd6);
+  color: #fff;
+}
+
+.floor-tile.picked {
+  outline: 2px solid var(--accent, #2f6fd6);
+  outline-offset: 1px;
+}
+
+@media print {
+  .floor-pick {
+    display: none;
+  }
+}

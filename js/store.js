@@ -24,7 +24,8 @@ export function createStore(config, { persist = () => {} } = {}) {
     query: '', // search text
     view: 'racks', // 'floor' | 'racks' | 'cables' | 'explorer'
     face: 'front', // which face of the racks is shown: 'front' | 'rear'
-    scope: null, // limit the rack view to {row: id|null} or {rack: id}; null shows every rack
+    scope: null, // limit the rack view to {row: id|null}, {rack: id} or {racks: [ids]}; null shows every rack
+    picked: [], // racks ticked in the Floor view, to open together
     layer: 'network', // which cabling is shown and edited: 'network' | 'power'
     cableMode: 'selected', // which cables the rack view draws: 'all' | 'selected' | 'hidden'
     explorer: { focus: null, shown: [] }, // device the cabling explorer is centred on, and extras brought on screen

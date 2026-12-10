@@ -342,7 +342,8 @@ export function renderRacks(container, ctx) {
     byRack.get(device.rack).push(device);
   }
   let groups = rackGroups(site);
-  if (scope?.rack) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => r.id === scope.rack) })).filter((g) => g.racks.length);
+  if (scope?.racks) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => scope.racks.includes(r.id)) })).filter((g) => g.racks.length);
+  else if (scope?.rack) groups = groups.map((g) => ({ ...g, racks: g.racks.filter((r) => r.id === scope.rack) })).filter((g) => g.racks.length);
   else if (scope && 'row' in scope) groups = groups.filter((g) => (g.row?.id ?? null) === scope.row);
   else groups = groups.filter((g) => g.racks.length);
   const total = groups.reduce((n, g) => n + g.racks.length, 0);
@@ -369,11 +370,15 @@ export function renderRacks(container, ctx) {
 
   const named = (site.rooms || []).length > 0;
   const scoped = scope ? groups[0] : null;
-  const scopeText = !scope ? '' : scope.rack
+  const scopeText = !scope ? '' : scope.racks
+    ? `Showing ${total} chosen rack${total === 1 ? '' : 's'}`
+    : scope.rack
     ? `Showing rack ${scoped?.racks[0]?.name ?? ''} only`
     : `Showing ${scoped?.row ? `row ${scoped.row.name} in ${scoped.room.name}` : 'unassigned racks'} only`;
   container.replaceChildren(
-    scope ? h('p', { class: 'scope-bar' }, h('span', { text: scopeText }), h('button', { type: 'button', class: 'small', text: 'Show all racks', onclick: () => ctx.onScope(null) })) : '',
+    scope ? h('p', { class: 'scope-bar' }, h('span', { text: scopeText }),
+      scope.racks && ctx.onChoose ? h('button', { type: 'button', class: 'small', text: 'Change…', title: 'Choose racks in the Floor view', onclick: ctx.onChoose }) : null,
+      h('button', { type: 'button', class: 'small', text: 'Show all racks', onclick: () => ctx.onScope(null) })) : '',
     ...groups.map((group) =>
       h('section', { class: 'rack-row' },
         named ? h('h2', { class: 'rack-row-title', text: group.row ? `${group.room.name} · ${group.row.name}` : 'Unassigned' }) : null,

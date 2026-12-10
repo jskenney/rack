@@ -35,12 +35,13 @@ export function rackDigest(site, config, rack) {
   return { units, used: Math.min(used, units), devices, alerts, color: worst >= 0 ? config.severities[levels[worst]] : null };
 }
 
-function tile(site, config, rack, selected) {
+function tile(site, config, rack, selected, picked = false) {
   const d = rackDigest(site, config, rack);
   const summary = `${d.used} of ${d.units}U used, ${d.devices} device${d.devices === 1 ? '' : 's'}${d.alerts ? `, ${d.alerts} with an alert` : ''}`;
   return h(
     'button',
-    { type: 'button', class: `floor-tile${selected ? ' selected' : ''}`, 'data-rack': rack.id, title: `Rack ${rack.name}: ${summary}. Click to open it.`, 'aria-label': `Rack ${rack.name}, ${summary}` },
+    { type: 'button', class: `floor-tile${selected ? ' selected' : ''}${picked ? ' picked' : ''}`, 'data-rack': rack.id, title: `Rack ${rack.name}: ${summary}. Click to open it.`, 'aria-label': `Rack ${rack.name}, ${summary}${picked ? ', chosen' : ''}` },
+    h('span', { class: 'floor-pick', title: picked ? 'Chosen: click to leave it out' : 'Choose this rack, to view several together', text: picked ? '✓' : '' }),
     h('strong', { text: rack.name }),
     h('span', { class: 'floor-fill' }, h('span', { style: `height:${Math.round((d.used / d.units) * 100)}%` })),
     h('span', { class: 'floor-meta', text: `${d.used}/${d.units}U` }),
@@ -51,6 +52,11 @@ function tile(site, config, rack, selected) {
 async function rename(title, value, apply) {
   const values = await formDialog({ title, fields: [{ name: 'name', label: 'Name', value }] });
   if (values?.name) apply(values.name);
+}
+
+function togglePick(rackId) {
+  const { picked, actions } = current;
+  actions.pick(picked.includes(rackId) ? picked.filter((id) => id !== rackId) : [...picked, rackId]);
 }
 
 function installDrag(container) {
@@ -94,7 +100,7 @@ function installDrag(container) {
     if (!done) return;
     done.el.classList.remove('moving');
     done.el.style.transform = '';
-    if (!done.started) return commit && current.actions.open({ rack: done.rackId });
+    if (!done.started) return commit && (done.pick ? togglePick(done.rackId) : current.actions.open({ rack: done.rackId }));
     const at = commit && done.at;
     if (!at || !at.ok) return;
     if (at.row === null) return current.actions.change((draft) => moveRack(draft, done.rackId, null));
@@ -105,7 +111,9 @@ function installDrag(container) {
   container.addEventListener('pointerdown', (e) => {
     const el = e.target.closest?.('.floor-tile');
     if (!el || e.button !== 0 || dragging) return;
-    dragging = { el, rackId: el.dataset.rack, x: e.clientX, y: e.clientY, started: false };
+    // The tick box in the corner, or Ctrl/Shift with a click anywhere on the tile, chooses the rack.
+    const pick = Boolean(e.target.closest('.floor-pick')) || e.ctrlKey || e.metaKey || e.shiftKey;
+    dragging = { el, rackId: el.dataset.rack, x: e.clientX, y: e.clientY, started: false, pick };
     if (!current.editable) {
       // Nothing can be moved; a click still opens the rack.
       dragging = null;
@@ -118,7 +126,9 @@ function installDrag(container) {
   // Keyboard and read-only use: a plain click opens the rack.
   container.addEventListener('click', (e) => {
     const el = e.target.closest?.('.floor-tile');
-    if (el && (!current.editable || e.detail === 0)) current.actions.open({ rack: el.dataset.rack });
+    if (!el || (current.editable && e.detail !== 0)) return;
+    if (e.target.closest('.floor-pick') || e.ctrlKey || e.metaKey || e.shiftKey) togglePick(el.dataset.rack);
+    else current.actions.open({ rack: el.dataset.rack });
   });
 }
 
@@ -128,11 +138,13 @@ function installDrag(container) {
  *                    addRack: (rowId: string|null, col?: number) => void}}} ctx
  */
 export function renderFloor(container, ctx) {
-  const { site, config, selected, editable, actions } = ctx;
+  const { site, config, selected, editable, actions, picked = [] } = ctx;
   if (!container._wired) {
     container._wired = true;
     installDrag(container);
   }
+  const chosen = new Set(picked);
+  container.classList.toggle('picking', picked.length > 0); // once one is ticked, every tick box shows
   current = ctx;
   const groups = rackGroups(site);
   const small = (text, onclick, title) => h('button', { type: 'button', class: 'small', text, title, 'aria-label': title, onclick });
@@ -173,7 +185,7 @@ export function renderFloor(container, ctx) {
           const rack = at.get(i + 1);
           return h('div', { class: `floor-cell${rack ? '' : ' vacant'}`, 'data-row': group.row.id, 'data-col': i + 1 },
             rack
-              ? tile(site, config, rack, isSelected(rack))
+              ? tile(site, config, rack, isSelected(rack), chosen.has(rack.id))
               : editable ? h('button', { type: 'button', class: 'floor-add', text: '+', title: `Add a rack here (row ${group.row.name}, space ${i + 1})`, 'aria-label': `Add a rack in row ${group.row.name}, space ${i + 1}`, onclick: () => actions.addRack(group.row.id, i + 1) }) : null);
         }),
       ];
@@ -221,7 +233,7 @@ export function renderFloor(container, ctx) {
         h('span', { class: 'spacer' }),
         editable ? small('Add rack', () => actions.addRack(null)) : null),
       h('div', { class: 'floor-line', 'data-row': '' },
-        loose.racks.map((rack) => tile(site, config, rack, isSelected(rack))),
+        loose.racks.map((rack) => tile(site, config, rack, isSelected(rack), chosen.has(rack.id))),
         loose.racks.length === 0 ? h('span', { class: 'hint floor-none', text: rooms.length ? 'Drag a rack here to take it out of its room.' : 'No racks yet.' }) : null),
       editable && !rooms.length && loose.racks.length
         ? h('p', { class: 'floor-start' },
@@ -234,9 +246,11 @@ export function renderFloor(container, ctx) {
     h('div', { class: 'floor-bar' },
       h('h2', { text: 'Floor' }),
       h('span', { class: 'hint', text: editable
-        ? 'Each room is a grid of rack spaces; an empty space is floor to walk on. Drag a rack to any free space. Click a rack or a row name to open it.'
-        : 'Click a rack or a row name to open it.' }),
+        ? 'Each room is a grid of rack spaces; an empty space is floor to walk on. Drag a rack to any free space. Click a rack or a row name to open it; tick racks to open several together.'
+        : 'Click a rack or a row name to open it; tick racks to open several together.' }),
       h('span', { class: 'spacer' }),
+      picked.length ? h('button', { type: 'button', class: 'primary', text: `Show ${picked.length} chosen rack${picked.length === 1 ? '' : 's'}`, title: 'Open just the ticked racks in the rack view', onclick: () => actions.open({ racks: [...picked] }) }) : null,
+      picked.length ? small('Clear', () => actions.pick([]), 'Untick every rack') : null,
       small('Show all racks', () => actions.open(null), 'Open every rack in the rack view'),
       editable ? h('button', { type: 'button', text: 'Add room', onclick: addFirstOrNextRoom }) : null),
     // Racks waiting for a place come first, so they are in reach of the rooms below.

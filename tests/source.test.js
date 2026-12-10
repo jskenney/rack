@@ -40,3 +40,8 @@ test('address: devices and racks are found by name, hostname or id', () => {
   const list = [{ id: 'd1', name: 'Web-01' }, { id: 'd2', name: 'db', hostname: 'db01.example' }];
   equal([findByName(list, 'web-01')?.id, findByName(list, 'DB01.example')?.id, findByName(list, 'd2')?.id, findByName(list, 'nope')], ['d1', 'd2', 'd2', null]);
 });
+
+test('address: ?racks= names several racks to show together', () => {
+  equal(readAddress('https://h/app/?racks=107,%20114,,A1').racks, ['107', '114', 'A1']);
+  equal(readAddress('https://h/app/').racks, []);
+});

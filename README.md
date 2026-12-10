@@ -47,6 +47,9 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   Hover an empty space and choose **+** to add a rack there, use **+** beside
   a row name to insert an empty row as an aisle, and click a row name or a
   rack to open it in the rack view.
+- To view particular racks together, tick them in the **Floor** view (the box
+  in a tile's corner, or Ctrl/Shift+click) and choose **Show chosen racks**.
+  **Change…** above the racks goes back to adjust the set.
 - **Front / Rear** appears once a device is half depth.
 - In a device's **Ports** section, set how each block of ports sits on the
   faceplate (rows, numbering, side, order). The small picture there, the
@@ -96,6 +99,7 @@ Other pages can open a specific layout through the address:
 - `?load=file.json`, `?load=path/to/file.json`, `?load=/path/to/file.json`
 - `?load=path/to/directory/` loads `site.json` from that directory
 - `?load=https://host/api/layout` loads whatever JSON that address returns
+- `?racks=107,114` shows just those racks in the rack view
 - `?readonly=1` hides the editing controls
 - `?view=explorer&device=web-01`, `?view=cables`, `?rack=A1`, `?device=web-01`
 

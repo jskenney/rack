@@ -639,7 +639,7 @@ const actions = {
       if (row) moveRack(draft, rack.id, row);
       if (row && col) placeRack(draft, rack.id, row, col);
     });
-    if (store.state.scope?.rack) store.state.scope = null;
+    if (store.state.scope?.rack || store.state.scope?.racks) store.state.scope = null;
     store.select({ type: 'rack', id: rack.id });
   },
   saveRackSvg(rackId) {
@@ -772,6 +772,7 @@ function render(state) {
     site: shown, config, zoom, editable,
     face: state.face, scope: state.scope,
     onScope: (scope) => store.set({ scope }),
+    onChoose: () => store.set({ view: 'floor', picked: state.scope?.racks ? [...state.scope.racks] : state.picked }),
     onFilled: () => store.state.view === 'racks' && redrawCables(),
     // A search dims what does not match; otherwise a selection with cables
     // dims everything it is not connected to.
@@ -788,13 +789,15 @@ function render(state) {
   }
   if (hasLayout && inRacks) redrawCables();
   if (hasLayout && inFloor) {
+    state.picked = state.picked.filter((id) => site.racks.some((r) => r.id === id));
     renderFloor(el.floor, {
-      site, config, selected, editable,
+      site, config, selected, editable, picked: state.picked,
       actions: {
         change: store.change,
         // Opening a row or rack is a fresh start: an earlier selection elsewhere must not undo it.
         open: (scope) => store.set({ view: 'racks', scope, selected: null }),
         addRack: actions.addRack,
+        pick: (ids) => store.set({ picked: ids }),
         warn,
         rerender: store.refresh,
       },
@@ -875,8 +878,13 @@ function render(state) {
 function usableScope({ site, scope, selected }) {
   if (!scope) return null;
   const known = new Set(rowList(site).map((e) => e.row.id));
-  if (scope.rack ? !site.racks.some((r) => r.id === scope.rack) : scope.row !== null && !known.has(scope.row)) return null;
-  const inScope = (rack) => (scope.rack ? rack.id === scope.rack : (known.has(rack.row) ? rack.row : null) === scope.row);
+  if (scope.racks) {
+    // A chosen set keeps whichever of its racks still exist.
+    const left = scope.racks.filter((id) => site.racks.some((r) => r.id === id));
+    if (!left.length) return null;
+    if (left.length !== scope.racks.length) scope = { racks: left };
+  } else if (scope.rack ? !site.racks.some((r) => r.id === scope.rack) : scope.row !== null && !known.has(scope.row)) return null;
+  const inScope = (rack) => (scope.racks ? scope.racks.includes(rack.id) : scope.rack ? rack.id === scope.rack : (known.has(rack.row) ? rack.row : null) === scope.row);
   const rackOf = selected?.type === 'rack'
     ? site.racks.find((r) => r.id === selected.id)
     : selected?.type === 'device' ? site.racks.find((r) => r.id === carrierOf(site, site.devices.find((d) => d.id === selected.id))?.rack) : null;
@@ -1085,8 +1093,12 @@ async function loadFromAddress({ load, loadGiven }) {
 }
 
 /** Apply ?view=, ?device= and ?rack= once the layout is in place. */
-function openFromAddress({ view, device, rack }) {
+function openFromAddress({ view, device, rack, racks }) {
   const { site } = store.state;
+  if (racks.length) {
+    const found = racks.map((name) => findByName(site.racks, name) || (warn(`No rack is named "${name}".`), null)).filter(Boolean);
+    if (found.length) store.set({ scope: { racks: found.map((r) => r.id) }, picked: found.map((r) => r.id) });
+  }
   const foundDevice = device ? findByName(site.devices, device) : null;
   const foundRack = rack ? findByName(site.racks, rack) : null;
   if (device && !foundDevice) warn(`No device is named "${device}".`);

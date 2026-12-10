@@ -4,7 +4,7 @@
 //   ?load=/path/to/file.json   from the web root
 //   ?load=path/to/directory/   site.json in that directory
 //   ?load=https://host/a/b/c   whatever that address returns
-// plus ?readonly=1, ?view=, ?device= and ?rack=.
+// plus ?readonly=1, ?view=, ?device=, ?rack= and ?racks=a,b,c.
 
 const DEFAULT_FILE = 'site.json';
 
@@ -58,6 +58,7 @@ export function readAddress(pageUrl) {
     view: ['racks', 'cables', 'explorer'].includes(view) ? view : null,
     device: params.get('device'),
     rack: params.get('rack'),
+    racks: (params.get('racks') || '').split(',').map((x) => x.trim()).filter(Boolean),
   };
 }
 
