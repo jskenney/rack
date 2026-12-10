@@ -9,7 +9,7 @@ import { kindOf } from '../config.js';
 import {
   breakoutLegs, cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket,
 } from '../model/cables.js';
-import { locationText } from '../model/chassis.js';
+import { isChassis, locationText, nodesOf } from '../model/chassis.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
 import { describePortGroups, expandPorts, portBlocks } from '../model/ports.js';
 import { searchDevices } from '../model/search.js';
@@ -29,7 +29,9 @@ const where = (site, device) => locationText(site, device);
 export function explorerDevices(site, explorer) {
   const focus = site.devices.find((d) => d.id === explorer.focus);
   if (!focus) return [];
-  const list = [focus, ...neighbours(site, focus.id)];
+  // A chassis is explored together with its nodes and everything they are cabled to.
+  const nodes = isChassis(focus) ? nodesOf(site, focus.id) : [];
+  const list = [...new Set([focus, ...nodes, ...neighbours(site, focus.id), ...nodes.flatMap((n) => neighbours(site, n.id))])];
   // Anything brought on screen by hand, or shown earlier, stays until dismissed.
   for (const id of explorer.shown || []) {
     const device = site.devices.find((d) => d.id === id);

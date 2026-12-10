@@ -55,6 +55,16 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   faceplate (rows, numbering, side, order). The small picture there, the
   explorer and the rack view at 140% zoom or more all show ports in that
   layout, with IPMI and other special ports coloured.
+- **Import CSV** (bottom right, or drop a `.csv` file on the page) adds or
+  updates devices from a spreadsheet. It reads the columns **Devices CSV**
+  writes; only `Name` or `Serial` is required. A row updates the device with
+  the same serial, else the only device with the same name, else adds one.
+  Empty cells change nothing, missing racks are created, and a device that
+  does not fit where the row says is kept and listed. You see a summary before
+  anything changes, and one undo reverses the import.
+- Devices with status **Planned** are drawn as dashed outlines. **Hide
+  planned** at the bottom right shows the layout as installed; **Mark as
+  installed** is in the device's details.
 - **Print** and **Devices CSV** are at the bottom right; **Save as SVG** is in
   a rack's details. The **Issues** list at the bottom links to each problem.
 - Press `/` to search by name, serial, IP, model, tag, status or anything else
@@ -125,6 +135,13 @@ Other pages can open a specific layout through the address:
 - `?view=explorer&device=web-01`, `?view=cables`, `?rack=A1`, `?device=web-01`
 
 Each loaded address keeps its own unsaved edits in the browser.
+
+## Updates and the browser cache
+
+`sw.js` makes the browser check with the server for newer scripts and styles
+on every load, so replacing the files on the server is enough: no hard reload.
+It takes effect from the second visit after it is first installed, and only
+over HTTPS (or `localhost`). Keep `sw.js` beside the page.
 
 ## Running locally
 

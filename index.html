@@ -6,6 +6,10 @@
   <title>Rack</title>
   <link rel="stylesheet" href="css/app.css">
   <script type="module" src="js/main.js"></script>
+  <script>
+    // Keeps scripts and styles fresh after the site is updated (see sw.js).
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  </script>
 </head>
 <body>
   <header class="app-header">
@@ -47,6 +51,7 @@
     <button id="open-button" type="button" title="Open a layout file. A file can also be dropped anywhere on the page.">Open JSON</button>
     <button id="download" type="button" class="primary" title="Save this layout as a JSON file" disabled>Save JSON</button>
     <input id="file-input" type="file" accept=".json,application/json" hidden>
+    <input id="csv-input" type="file" accept=".csv,text/csv" hidden>
   </header>
 
   <div id="messages" class="messages"></div>
@@ -86,7 +91,9 @@
       <button type="button" data-layer="network" aria-pressed="true" title="Show and edit network ports and cables">Network</button>
       <button type="button" data-layer="power" aria-pressed="false" title="Show and edit power inlets, outlets and power cables">Power</button>
     </span>
+    <button id="planned-toggle" type="button" class="small" aria-pressed="true" hidden></button>
     <span id="outputs" class="outputs" hidden>
+      <button id="import-devices" type="button" class="small" title="Add or update devices from a spreadsheet saved as CSV (the same columns as Devices CSV). You can also drop a .csv file on the page.">Import CSV</button>
       <button id="export-devices" type="button" class="small" title="Save the device inventory as a CSV file">Devices CSV</button>
       <button id="print" type="button" class="small" title="Print what is shown, or save it as a PDF">Print</button>
     </span>

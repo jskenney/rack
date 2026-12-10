@@ -21,7 +21,7 @@ import { moveRack, rowList, rowName } from '../model/rooms.js';
 import {
   addNode, bayCols, bayCount, bayRows, freeBays, hostOf, isChassis, locationText, nodesOf, removeFromChassis, setBay, setBays,
 } from '../model/chassis.js';
-import { confirmAction } from './dialog.js';
+import { checkDialog, confirmAction } from './dialog.js';
 import { h } from './dom.js';
 
 const has = (v) => v != null && v !== '' && !(Array.isArray(v) && v.length === 0);
@@ -585,6 +585,9 @@ function cableForm(cable, site, config, actions) {
     row('Label at to', textInput('cable-labelB', cable.labelB, set('labelB'))),
     row('Notes', h('textarea', { name: 'cable-notes', rows: 2, text: cable.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
     h('div', { class: 'form-actions' },
+      legs.length && legs.length < cable.breakout.of && actions.continueBreakout
+        ? h('button', { type: 'button', text: `Add a leg (${legs.length} of ${cable.breakout.of} used)`, title: 'Then click the device the next leg goes to', onclick: () => actions.continueBreakout(cable.id) })
+        : null,
       legs.length > 1
         ? h('button', { type: 'button', class: 'danger', text: `Delete all ${legs.length} legs`, onclick: () => change((draft) => removeBreakout(draft, cable)) })
         : null,
@@ -767,6 +770,9 @@ function deviceForm(device, site, config, actions) {
       h(
         'div',
         { class: 'form-actions' },
+        device.status === 'planned'
+          ? h('button', { type: 'button', class: 'primary', text: 'Mark as installed', title: 'This device is now in place: set its status to In service', onclick: () => edit((d) => { d.status = 'in-service'; }) })
+          : null,
         h('button', { type: 'button', text: 'Duplicate', onclick: () => {
           let copy;
           change((draft) => { copy = duplicateDevice(draft, device.id); });
@@ -817,14 +823,15 @@ function templateForm(template, site, config, actions) {
       h(
         'div',
         { class: 'form-actions' },
-        h('button', { type: 'button', text: `Apply to ${linked.length} device${linked.length === 1 ? '' : 's'}`, disabled: linked.length === 0, onclick: async () => {
-          const ok = await confirmAction(
-            `Apply “${template.name}” to its devices?`,
-            'Kind, height, model, hardware and port groups on these devices will be replaced by the template’s. Names, serials, addresses and notes are kept.',
-            'Apply', linked.slice(0, 12).map((d) => d.name).concat(linked.length > 12 ? [`…and ${linked.length - 12} more`] : []));
-          if (!ok) return;
+        h('button', { type: 'button', text: 'Apply to devices…', disabled: linked.length === 0, onclick: async () => {
+          const ids = await checkDialog({
+            title: `Apply “${template.name}” to which devices?`,
+            text: 'Kind, height, model, hardware and port groups on the ticked devices will be replaced by the template’s. Names, serials, addresses and notes are kept.',
+            items: linked.map((d) => ({ id: d.id, label: d.name, detail: locationText(site, d) })),
+          });
+          if (!ids?.length) return;
           let result;
-          change((draft) => { result = applyTemplate(draft, config, template.id); });
+          change((draft) => { result = applyTemplate(draft, config, template.id, ids); });
           if (result.heightSkipped.length) warn(`Height was not changed where the device would no longer fit: ${result.heightSkipped.join(', ')}.`);
         } }),
         h('button', { type: 'button', class: 'danger', text: 'Delete template', onclick: async () => {

@@ -12,7 +12,7 @@ import {
 } from './model/edit.js';
 import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
-  removeCable, setCableEnd, socketChoices,
+  breakoutLegs, nextLane, removeCable, setCableEnd, socketChoices,
 } from './model/cables.js';
 import { newId } from './model/ids.js';
 import { GENERICS } from './model/generics.js';
@@ -31,6 +31,7 @@ import { renderInventory } from './ui/inventory.js';
 import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from './ui/racks.js';
 import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
+import { importDevices, parseCsv } from './model/import.js';
 import { moveRack, placeRack, rowList } from './model/rooms.js';
 import { carrierOf, locationText } from './model/chassis.js';
 import { layerOf } from './model/power.js';
@@ -46,7 +47,7 @@ const el = Object.fromEntries(
     'messages', 'counts', 'issues', 'issues-count', 'issues-list', 'legend', 'zoom-level',
     'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new', 'search',
     'search-results', 'search-box', 'schedule', 'view-racks', 'view-cables', 'view-explorer',
-    'cable-mode', 'layer-mode', 'views', 'explorer', 'toggle-inventory', 'floor', 'view-floor', 'face-mode', 'outputs', 'print-title',
+    'cable-mode', 'layer-mode', 'planned-toggle', 'views', 'explorer', 'toggle-inventory', 'floor', 'view-floor', 'face-mode', 'outputs', 'print-title',
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)])
 );
 
@@ -179,8 +180,36 @@ async function okToReplace(incoming) {
   );
 }
 
+const isCsv = (file) => /\.(csv|tsv)$/i.test(file.name) || file.type === 'text/csv';
+
+/** Add or update devices from a CSV file, after showing what it would do. */
+async function importCsvFile(file) {
+  if (store.state.config.readOnly) return showMessage('This page is read-only, so nothing can be imported.');
+  const rows = parseCsv(await file.text());
+  const config = store.state.config;
+  // A trial run on a copy says what would happen before anything changes.
+  const trial = importDevices(structuredClone(store.state.site || emptySite()), config, rows);
+  if (trial.error) return showMessage(`${file.name}: ${trial.error}`);
+  if (!trial.created && !trial.updated) return showMessage(`${file.name} has no device rows.`);
+  const details = [
+    trial.racks.length ? `Creates ${plural(trial.racks.length, 'rack')}: ${trial.racks.join(', ')}` : null,
+    ...trial.notes.slice(0, 12),
+    trial.notes.length > 12 ? `…and ${trial.notes.length - 12} more notes` : null,
+  ].filter(Boolean);
+  const ok = await ask({
+    title: `Import ${file.name}?`,
+    text: `Adds ${plural(trial.created, 'device')} and updates ${plural(trial.updated, 'device')}. Empty cells leave what is recorded alone. One undo reverses the whole import.`,
+    details,
+    actions: [{ label: 'Cancel', value: false }, { label: 'Import', value: true }],
+  });
+  if (!ok) return;
+  store.change((site) => { importDevices(site, config, rows); });
+  showMessage(`Imported ${file.name}: ${trial.created} added, ${trial.updated} updated.`, 'info', { timeout: 6000 });
+}
+
 async function openFile(file, handlePromise) {
   if (!file) return;
+  if (isCsv(file)) return importCsvFile(file);
   const result = await readJsonFile(file);
   if (result.status === 'error') return showMessage(result.error);
   const handle = (await handlePromise?.catch(() => null)) || null;
@@ -465,6 +494,13 @@ function drawBreakoutClick(device) {
   const { kind, from } = cabling;
   const fan = kind.breakout;
   if (!from) {
+    // A breakout of this size that still has legs to spare on this device is carried on with.
+    const open = site.cables.find((c) => c.breakout && c.a.device === device.id && c.breakout.of === fan.count
+      && breakoutLegs(site, c).length < c.breakout.of);
+    if (open) {
+      store.set({ cabling: { kind, from: open.a, breakoutId: open.breakout.id, made: breakoutLegs(site, open).length } });
+      return updateCablingBanner();
+    }
     let picked = pickSocket(site, config, device, kind);
     if (picked.error && growsPorts(device)) picked = { end: { device: device.id } };
     if (picked.error) return warn(picked.error);
@@ -480,7 +516,8 @@ function drawBreakoutClick(device) {
   store.change((draft) => {
     const trunk = grow(draft, from, picked.end, kind);
     result = addCable(draft, trunk, grow(draft, picked.end, trunk, legKind), {
-      type: kind.type, color: kind.color, breakout: { id: cabling.breakoutId, lane: made + 1, of: fan.count },
+      type: kind.type, color: kind.color,
+      breakout: { id: cabling.breakoutId, lane: nextLane(draft, { id: cabling.breakoutId, of: fan.count }) ?? made + 1, of: fan.count },
     });
     return !result.error;
   });
@@ -690,6 +727,19 @@ const actions = {
     if (store.state.scope?.rack || store.state.scope?.racks) store.state.scope = null;
     store.select({ type: 'rack', id: rack.id });
   },
+  /** Carry on adding legs to a breakout cable that has some to spare. */
+  continueBreakout(cableId) {
+    const { site, config } = store.state;
+    const cable = site.cables.find((c) => c.id === cableId);
+    if (!cable?.breakout) return;
+    const leg = portOf(site, cable.b) || {};
+    const known = config.cableKinds.find((k) => k.breakout?.count === cable.breakout.of);
+    const kind = known || { label: `${cable.breakout.of}-way breakout`, type: cable.type, color: cable.color,
+      breakout: { count: cable.breakout.of, speed: leg.speed, connector: leg.connector } };
+    store.set({ layer: 'network', view: 'racks', selected: null,
+      cabling: { kind, from: cable.a, breakoutId: cable.breakout.id, made: breakoutLegs(site, cable).length } });
+    updateCablingBanner();
+  },
   saveRackSvg(rackId) {
     const rack = store.state.site.racks.find((r) => r.id === rackId);
     const svg = el.racks.querySelector(`svg.rack-svg[data-rack="${CSS.escape(rackId)}"]`);
@@ -788,6 +838,7 @@ function render(state) {
   el.viewFloor.setAttribute('aria-pressed', String(inFloor));
   el.floor.hidden = !hasLayout || !inFloor;
   el.outputs.hidden = !hasLayout;
+  $('import-devices').hidden = Boolean(state.config.readOnly);
   // Heading for the printed page, which has none of the controls.
   el.printTitle.textContent = [site.name || config.title, inRacks && state.face === 'rear' ? 'rear view' : '', new Date().toLocaleDateString()].filter(Boolean).join(' — ');
   // Front and rear only differ once something is half depth.
@@ -800,6 +851,13 @@ function render(state) {
   el.layerMode.hidden = !hasLayout || inFloor;
   for (const button of el.layerMode.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.layer === state.layer));
   document.body.classList.toggle('power-layer', power);
+  // Planned devices are drawn as outlines; they can be put away to see what is installed today.
+  const planned = site.devices.filter((d) => d.status === 'planned').length;
+  el.plannedToggle.hidden = !hasLayout || !inRacks || planned === 0;
+  el.plannedToggle.textContent = state.hidePlanned ? `Show ${planned} planned` : `Hide ${planned} planned`;
+  el.plannedToggle.title = 'Devices with the status Planned are drawn as outlines. Hide them to see only what is installed.';
+  el.plannedToggle.setAttribute('aria-pressed', String(!state.hidePlanned));
+  document.body.classList.toggle('hide-planned', state.hidePlanned && planned > 0);
   for (const button of el.cableMode.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === state.cableMode));
   }
@@ -994,6 +1052,11 @@ function wireControls() {
   });
   $('export-devices').addEventListener('click', () => downloadCsv(inventoryRows(store.state.site, store.state.config), 'devices.csv'));
   $('print').addEventListener('click', printPage);
+  $('import-devices').addEventListener('click', () => $('csv-input').click());
+  $('csv-input').addEventListener('change', (e) => {
+    if (e.target.files[0]) importCsvFile(e.target.files[0]);
+    e.target.value = '';
+  });
   window.addEventListener('beforeprint', () => fillAllRacks(el.racks));
   el.viewCables.addEventListener('click', () => {
     endCabling();
@@ -1006,6 +1069,7 @@ function wireControls() {
     if (selected?.type === 'device') return explore(selected.id);
     store.set({ view: 'explorer', explorer: site.devices.some((d) => d.id === explorer.focus) ? explorer : { focus: null, shown: [] } });
   });
+  el.plannedToggle.addEventListener('click', () => store.set({ hidePlanned: !store.state.hidePlanned }));
   el.layerMode.addEventListener('click', (e) => {
     const layer = e.target.closest('button')?.dataset.layer;
     if (layer) setLayer(layer);

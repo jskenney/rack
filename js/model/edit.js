@@ -155,16 +155,18 @@ export function templateProto(template) {
 }
 
 /**
- * Copy a template's fields onto every device made from it. A height change is
- * skipped for a device that would no longer fit where it is.
+ * Copy a template's fields onto the devices made from it: all of them, or
+ * only those in `onlyIds`. A height change is skipped for a device that would
+ * no longer fit where it is.
  * @returns {{updated: number, heightSkipped: string[]}}
  */
-export function applyTemplate(site, config, templateId) {
+export function applyTemplate(site, config, templateId, onlyIds = null) {
   const template = find(site.templates, templateId);
   const result = { updated: 0, heightSkipped: [] };
   if (!template) return result;
   for (const device of site.devices) {
     if (device.template !== templateId) continue;
+    if (onlyIds && !onlyIds.includes(device.id)) continue;
     result.updated++;
     for (const [key, value] of Object.entries(template)) {
       if (key === 'id' || key === 'name') continue;

@@ -93,3 +93,40 @@ export function formDialog({ title, text, fields, submitLabel = 'Save' }) {
     dialog.showModal();
   });
 }
+
+/**
+ * Ask which of a list of things to act on, each with a tick box.
+ * @param {{title: string, text?: string, submitLabel?: string,
+ *          items: {id: string, label: string, detail?: string, checked?: boolean}[]}} options
+ * @returns {Promise<string[]|null>} the ids ticked, or null if cancelled
+ */
+export function checkDialog({ title, text, items, submitLabel = 'Apply' }) {
+  return new Promise((resolve) => {
+    let result = null;
+    const boxes = items.map((item) => h('input', { type: 'checkbox', name: item.id, checked: item.checked !== false }));
+    const submit = h('button', { type: 'submit', class: 'primary', text: submitLabel });
+    const count = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      submit.disabled = n === 0;
+      submit.textContent = `${submitLabel} (${n})`;
+    };
+    const setAll = (on) => { boxes.forEach((b) => { b.checked = on; }); count(); };
+    const form = h(
+      'form',
+      { class: 'form', method: 'dialog' },
+      h('p', { class: 'check-all' },
+        h('button', { type: 'button', class: 'small', text: 'All', onclick: () => setAll(true) }),
+        h('button', { type: 'button', class: 'small', text: 'None', onclick: () => setAll(false) })),
+      h('ul', { class: 'plain-list check-list' }, items.map((item, i) =>
+        h('li', null, h('label', null, boxes[i], h('span', { text: item.label }), item.detail ? h('span', { class: 'hint', text: item.detail }) : null)))),
+      h('div', { class: 'dialog-actions' }, h('button', { type: 'button', text: 'Cancel', onclick: () => dialog.close() }), submit)
+    );
+    const dialog = h('dialog', { class: 'dialog' }, h('h2', { text: title }), text ? h('p', { text }) : null, form);
+    form.addEventListener('change', count);
+    form.addEventListener('submit', () => { result = boxes.filter((b) => b.checked).map((b) => b.name); });
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(result); });
+    document.body.append(dialog);
+    count();
+    dialog.showModal();
+  });
+}

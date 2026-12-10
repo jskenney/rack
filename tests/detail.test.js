@@ -115,3 +115,13 @@ test('ports: blocks follow the group order and can be limited to one face', () =
   equal([moveGroup(device, 'f', -1), device.portGroups.map((g) => g.id).join('')], [true, 'afm']);
   equal([moveGroup(device, 'a', -1), moveGroup(device, 'm', 1), moveGroup(device, 'zz', 1)], [false, false, false]);
 });
+
+test('templates: applying to chosen devices leaves the others alone', () => {
+  const s = site();
+  const t = saveAsTemplate(s, 'a');
+  const twin = addDevice(s, { name: 'web-02', template: t.id });
+  t.model = 'R660';
+  equal(applyTemplate(s, config, t.id, [twin.id]).updated, 1);
+  equal([twin.model, s.devices[0].model === 'R660'], ['R660', false]);
+  equal(applyTemplate(s, config, t.id, []).updated, 0);
+});

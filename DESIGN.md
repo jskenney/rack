@@ -787,6 +787,37 @@ devices by kind, status or tag.
 - **SVG** — "Save as SVG" in a rack's details saves that rack as a
   standalone picture.
 
+### 5.11 Importing devices from CSV
+
+"Import CSV" (or a `.csv` dropped on the page) reads the columns the device
+export writes: Name, Kind, Role, Status, Alert, Rack, U, Height (U), Chassis,
+Bay, Hostname, Domain, Manufacturer, Model, Serial, Asset tag, Tracking no.,
+Owner, Purchased, Warranty ends, Tags, Notes. Headings match ignoring case and
+punctuation; other columns are ignored; comma, semicolon or tab separated.
+
+- A row updates the device with the same serial number, else the only device
+  with the same name, else adds a device. Only Name or Serial is required.
+- An empty cell never erases a recorded value.
+- A rack that is named but missing is created. With a rack and no U, a new
+  device takes the first place it fits. A device that cannot go where the row
+  says is still imported (new ones as unracked) and the reason is listed.
+- The import is tried on a copy first; the dialog shows the counts and notes
+  before anything changes. Applying it is one undo step.
+- Hardware, ports and addresses are not imported.
+
+### 5.12 Planned devices
+
+A device with status `planned` is drawn as a dashed outline; "Hide planned"
+shows the layout as installed (a view setting, not saved). "Mark as installed"
+sets it in service. Planned devices occupy their rack space like any other.
+A separate draft of moves to existing devices is not modelled.
+
+### 5.13 Staying up to date
+
+`sw.js`, a service worker, re-requests same-origin scripts and styles with
+revalidation and marks them "check again next time", so an updated site is
+picked up on the next load without versioned file names or a build step.
+
 ## 6. Scale
 
 The target is hundreds of racks and thousands of devices in one file, while

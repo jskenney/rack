@@ -108,7 +108,7 @@ function drawBays(chassis, height, right, ctx) {
       'svg',
       {
         x: x + 1, y: y + 1, width: width - 2, height: cell - 2,
-        class: `device node kind-${kindOf(ctx.config, node).id}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${ctx.cablingFromId === node.id ? ' cable-from' : ''}`,
+        class: `device node kind-${kindOf(ctx.config, node).id}${node.status === 'planned' ? ' planned' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${ctx.cablingFromId === node.id ? ' cable-from' : ''}`,
         tabindex: 0, role: 'button', 'aria-label': tooltip.replaceAll('\n', ', '), 'aria-pressed': selected ? 'true' : 'false', 'data-device': node.id,
         onclick: (e) => {
           e.stopPropagation();
@@ -167,7 +167,7 @@ function drawDevice(device, y, ctx) {
       y,
       width: BAY,
       height,
-      class: `device kind-${kind.id}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
+      class: `device kind-${kind.id}${device.status === 'planned' ? ' planned' : ''}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
       tabindex: 0,
       role: 'button',
       'aria-label': tooltip.replaceAll('\n', ', '),
