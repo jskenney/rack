@@ -85,6 +85,10 @@ export function cablesOf(site, deviceId) {
 export function removeDevice(site, deviceId) {
   site.cables = site.cables.filter((c) => c.a.device !== deviceId && c.b.device !== deviceId);
   site.devices = site.devices.filter((d) => d.id !== deviceId);
+  // Forget where it sat in any saved explorer arrangement.
+  const layouts = site.views?.explorer || {};
+  delete layouts[deviceId];
+  for (const layout of Object.values(layouts)) delete layout[deviceId];
 }
 
 const UNIQUE_FIELDS = ['serial', 'assetTag', 'trackingNumber', 'hostname', 'ports', 'alert', 'status'];

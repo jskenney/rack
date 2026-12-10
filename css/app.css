@@ -188,8 +188,7 @@ tr.clickable:focus-visible td {
 }
 
 .explorer {
-  position: relative;
-  padding: 16px 24px 40px;
+  padding: 16px 24px 24px;
   min-width: 900px;
 }
 
@@ -197,7 +196,7 @@ tr.clickable:focus-visible td {
   display: flex;
   align-items: baseline;
   gap: 14px;
-  margin-bottom: 14px;
+  margin-bottom: 6px;
 }
 
 .x-bar h2 {
@@ -210,21 +209,22 @@ tr.clickable:focus-visible td {
   margin: 0;
 }
 
-.x-columns {
-  display: grid;
-  grid-template-columns: minmax(300px, 440px) minmax(300px, 520px);
-  column-gap: 200px;
-  align-items: start;
+.x-bar > button {
+  white-space: nowrap;
+  flex: none;
 }
 
-.x-column {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.x-canvas {
+  position: relative;
+  min-height: 300px;
 }
 
 .x-card {
-  padding: 10px 12px 12px;
+  position: absolute;
+  width: max-content;
+  min-width: 250px;
+  max-width: 470px;
+  padding: 0 12px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -235,12 +235,27 @@ tr.clickable:focus-visible td {
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+.x-card.moving {
+  z-index: 5;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+}
+
 .x-card header {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  margin: 0 -12px;
+  padding: 8px 12px;
   min-width: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px 8px 0 0;
+  background: var(--surface-2);
+  touch-action: none;
+  user-select: none;
+}
+
+body:not(.read-only) .x-card header {
+  cursor: grab;
 }
 
 .x-card h3,
@@ -248,6 +263,7 @@ tr.clickable:focus-visible td {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .x-card header .hint {
@@ -271,8 +287,9 @@ tr.clickable:focus-visible td {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 4px;
+  gap: 12px 4px;
   margin-top: 8px;
+  margin-bottom: 4px;
 }
 
 .x-side {
@@ -312,6 +329,12 @@ tr.clickable:focus-visible td {
   color: var(--muted);
 }
 
+.x-socket.lit {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+
 .x-socket.drop-ok {
   border-color: #2e9e6b;
   background: rgb(46 158 107 / 0.3);
@@ -330,6 +353,14 @@ tr.clickable:focus-visible td {
   overflow: visible;
 }
 
+.x-links.has-lit .cable:not(.strong) {
+  opacity: 0.18;
+}
+
+.x-links.has-lit .x-handle:not(.lit) {
+  opacity: 0.3;
+}
+
 .x-handle {
   pointer-events: all;
   cursor: grab;
@@ -338,7 +369,8 @@ tr.clickable:focus-visible td {
   touch-action: none;
 }
 
-.x-handle:hover {
+.x-handle:hover,
+.x-handle.lit {
   stroke: var(--text);
 }
 
@@ -359,25 +391,6 @@ tr.clickable:focus-visible td {
   width: 300px;
 }
 
-.x-bar .x-results {
-  position: absolute;
-  z-index: 40;
-  top: 100%;
-  left: 0;
-  right: 0;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
-}
-
-.x-bar .x-find > .hint {
-  position: absolute;
-  top: 100%;
-  margin-top: 4px;
-}
-
 .x-finder {
   font: inherit;
   width: 100%;
@@ -388,10 +401,27 @@ tr.clickable:focus-visible td {
   padding: 6px 10px;
 }
 
-.x-results {
+.x-results-box {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+}
+
+.x-results,
+.x-none {
   list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
+  margin: 0;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+.x-none {
+  padding: 8px 10px;
 }
 
 .x-results button {
@@ -403,6 +433,48 @@ tr.clickable:focus-visible td {
 .x-results span {
   color: var(--muted);
   font-size: 12.5px;
+}
+
+.x-empty {
+  font-size: 14px;
+  padding: 20px 0;
+  max-width: 60ch;
+}
+
+.x-below {
+  position: absolute;
+  left: 24px;
+}
+
+.colours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.colour,
+.colours input[type='color'] {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.colours input[type='color'] {
+  border-radius: 5px;
+  width: 30px;
+  background: transparent;
+}
+
+.colour.selected,
+.colours input.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .schedule-view {
@@ -1401,4 +1473,14 @@ details.inspector-section details.inspector-section {
   .canvas {
     overflow: visible;
   }
+}
+
+/* In the explorer cables cross the devices, so they are drawn without the
+   background-coloured outline that would blot out the text beneath them. */
+.x-links .cable-halo {
+  stroke: none;
+}
+
+.x-links .cable:not(.strong) .cable-line {
+  opacity: 0.8;
 }

@@ -408,6 +408,19 @@ const explorerActions = {
     const { explorer } = store.state;
     store.set({ explorer: { ...explorer, shown: explorer.shown.filter((x) => x !== id) } });
   },
+  saveLayout(focusId, positions) {
+    store.change((draft) => {
+      draft.views ??= {};
+      draft.views.explorer ??= {};
+      draft.views.explorer[focusId] = positions;
+    });
+  },
+  resetLayout(focusId) {
+    store.change((draft) => {
+      if (!draft.views?.explorer?.[focusId]) return false;
+      delete draft.views.explorer[focusId];
+    });
+  },
   moveEnd(cableId, which, end) {
     let error;
     const ok = store.change((draft) => {

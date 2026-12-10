@@ -194,7 +194,8 @@ tested on its own.
   "racks":     [],
   "templates": [],
   "devices":   [],
-  "cables":    []
+  "cables":    [],
+  "views":     { "explorer": {} }
 }
 ```
 
@@ -207,6 +208,10 @@ tested on its own.
   forward on load.
 - `revision` increases by one on each download.
 - Any property the app does not recognise is kept and written back unchanged.
+- `views` is optional and holds presentation choices only, never facts about
+  the equipment. `views.explorer[focusId][deviceId] = { "x": 520, "y": 280 }`
+  records where a device was placed on the cabling explorer screen centred on
+  `focusId` (section 5.6.2). Deleting a device removes its entries.
 
 ### 4.2 Rooms, rows and racks
 
@@ -543,8 +548,21 @@ device.
   cabled to a device that is not on screen is drawn dashed; clicking it
   brings that device on.
 - **Changing focus:** clicking another device's name makes it the centre.
-- **Layout:** the chosen device on the left, connected devices stacked on the
-  right in port order, scrolling when there are many.
+- **Layout:** devices are placed automatically, the chosen device at the top
+  left and the others in rows beneath it. Any device can be dragged by its
+  title to wherever suits (an upstream switch above, servers below). The
+  arrangement is saved in the layout per focus device (`views.explorer`,
+  section 4.1), is one undo step per move, and can be reset. Devices that
+  appear later are placed below everything already arranged. The saved
+  arrangement is what a printed explorer page will use.
+- **Routing:** a cable leaves a port through its top or bottom edge, whichever
+  faces the other end, and curves vertically, so cables cross rows of ports
+  instead of running along them and neighbouring cables stay side by side.
+- **Highlighting:** clicking a cabled port or a cable end selects that cable:
+  its whole run (through patch panels) and every port it uses are lit and the
+  other cables fade. Clicking empty space clears it.
+- **Colour:** a selected cable's colour is chosen from swatches of the site's
+  `cableColors`, or any other colour with a colour picker.
 
 The explorer is written against "connectors on devices and links between
 them", filtered by kind, not against network ports specifically, so the

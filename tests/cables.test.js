@@ -4,8 +4,10 @@ import {
   addCable, cableAt, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, removeCable,
   neighbours, pickSocket, setCableEnd, socketChoices,
 } from '../js/model/cables.js';
+import { removeDevice } from '../js/model/edit.js';
 import { findIssues, parseSite } from '../js/model/schema.js';
 import { describeTrace, farEndFrom, traceCable } from '../js/model/trace.js';
+import { arrange } from '../js/ui/explorer.js';
 import { assert, equal, test } from './harness.js';
 
 const config = mergeConfig(null).config;
@@ -155,4 +157,28 @@ test('issues: cables on missing ports and doubled sockets are reported', () => {
 
 test('export: CSV quotes only what needs it', () => {
   equal(toCsv([['a', 'b,c', 'say "hi"'], [1, null, 'x\ny']]), 'a,"b,c","say ""hi"""\r\n1,,"x\ny"\r\n');
+});
+
+test('explorer: unsaved cards are placed without overlapping, saved ones stay put', () => {
+  const cards = [
+    { id: 'f', width: 300, height: 100 },
+    { id: 'a', width: 300, height: 80 },
+    { id: 'b', width: 300, height: 120 },
+    { id: 'c', width: 300, height: 80 },
+  ];
+  const auto = arrange(cards, {}, 800);
+  equal(auto.f, { x: 24, y: 24 });
+  assert(auto.a.y >= 124 && auto.a.y === auto.b.y, 'first row sits below the focus');
+  assert(auto.b.x >= auto.a.x + 300, 'cards in a row do not overlap');
+  assert(auto.c.y >= auto.b.y + 120, 'a full row wraps below its tallest card');
+  const kept = arrange(cards, { a: { x: 500, y: 400 } }, 800);
+  equal(kept.a, { x: 500, y: 400 });
+  assert(kept.b.y >= 480, 'new cards go below everything already placed');
+});
+
+test('explorer: removing a device forgets its saved positions', () => {
+  const s = site();
+  s.views = { explorer: { sw: { sw: { x: 1, y: 2 }, srv: { x: 3, y: 4 } }, srv: { srv: { x: 0, y: 0 } } } };
+  removeDevice(s, 'srv');
+  equal(s.views.explorer, { sw: { sw: { x: 1, y: 2 } } });
 });

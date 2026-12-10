@@ -1,8 +1,8 @@
 // Cabling explorer (DESIGN.md 5.6.2): one device and everything cabled to it,
-// drawn with individual ports, where cable ends can be dragged between ports.
+// drawn with individual ports, where cable ends can be dragged between ports
+// and the devices themselves can be arranged on the screen.
 //
-// Written against "sockets on devices and links between them": the sockets a
-// device offers and the links to draw are supplied by the caller, so a power
+// Written against "sockets on devices and links between them", so a power
 // explorer can reuse this with outlets and power cables.
 
 import { kindOf } from '../config.js';
@@ -12,11 +12,12 @@ import {
 import { deviceHeight, isRacked } from '../model/placement.js';
 import { describePortGroups, expandPorts } from '../model/ports.js';
 import { searchDevices } from '../model/search.js';
+import { traceCable } from '../model/trace.js';
 import { cableColor } from './cables.js';
 import { h, s } from './dom.js';
 
 const THRESHOLD = 4;
-let finder = ''; // text in the "add a device" box
+const MARGIN = 24; // space around the arrangement
 let dragging = null;
 let current = null; // the context of the latest render, for event handlers wired once
 
@@ -40,7 +41,46 @@ export function explorerDevices(site, explorer) {
   return list;
 }
 
-function socketButton(site, device, end, label, onScreen, extraClass = '') {
+/** Saved card positions for the arrangement centred on `focusId`. */
+export const savedLayout = (site, focusId) => site.views?.explorer?.[focusId] || {};
+
+/**
+ * Place cards that have no saved position: the focus at the top left, the
+ * rest flowing in rows beneath everything already placed.
+ * @param {{id: string, width: number, height: number}[]} cards focus first
+ * @returns {Record<string, {x: number, y: number}>}
+ */
+export function arrange(cards, saved, width) {
+  const out = {};
+  let floor = 0;
+  for (const card of cards) {
+    if (!saved[card.id]) continue;
+    out[card.id] = { x: saved[card.id].x, y: saved[card.id].y };
+    floor = Math.max(floor, saved[card.id].y + card.height);
+  }
+  const [focus, ...rest] = cards;
+  if (focus && !out[focus.id]) {
+    out[focus.id] = { x: MARGIN, y: MARGIN };
+    floor = Math.max(floor, MARGIN + focus.height);
+  }
+  let x = MARGIN;
+  let y = floor + 70;
+  let rowHeight = 0;
+  for (const card of rest) {
+    if (out[card.id]) continue;
+    if (x > MARGIN && x + card.width > width - MARGIN) {
+      x = MARGIN;
+      y += rowHeight + 60;
+      rowHeight = 0;
+    }
+    out[card.id] = { x, y };
+    x += card.width + 36;
+    rowHeight = Math.max(rowHeight, card.height);
+  }
+  return out;
+}
+
+function socketButton(site, device, end, label, { onScreen, lit }, extraClass = '') {
   const cable = cableAt(site, end);
   let state = 'free';
   let title = `${endLabel(site, end)} — free`;
@@ -49,13 +89,15 @@ function socketButton(site, device, end, label, onScreen, extraClass = '') {
     state = onScreen.has(other.device) ? 'taken' : 'elsewhere';
     title = `${endLabel(site, end)} → ${endLabel(site, other)}${state === 'elsewhere' ? ' (click to bring it on screen)' : ''}`;
   }
+  const key = endKey(end);
   return h('button', {
-    type: 'button', class: `x-socket ${state} ${extraClass}`, title, text: label,
-    'data-owner': device.id, 'data-key': endKey(end),
+    type: 'button', title, text: label, 'data-owner': device.id, 'data-key': key,
+    class: `x-socket ${state} ${extraClass}${lit.has(`${device.id}|${key}`) ? ' lit' : ''}`,
   });
 }
 
-function card(site, config, device, { isFocus, connected, onScreen, actions }) {
+function card(site, config, device, view) {
+  const { isFocus, connected, actions, editable } = view;
   const ports = expandPorts(device);
   const panel = isPassThrough(device);
   const groups = (device.portGroups || []).map((group) => {
@@ -64,7 +106,7 @@ function card(site, config, device, { isFocus, connected, onScreen, actions }) {
       h('div', { class: 'x-ports' },
         side ? h('span', { class: 'x-side', text: side }) : null,
         mine.map((port) => socketButton(
-          site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, onScreen,
+          site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, view,
           port.role !== 'data' ? 'mgmt' : '')));
     return h('div', { class: 'x-group' },
       h('div', { class: 'x-group-label', text: describePortGroups({ portGroups: [group] }) }),
@@ -74,7 +116,7 @@ function card(site, config, device, { isFocus, connected, onScreen, actions }) {
   return h(
     'section',
     { class: `x-card${isFocus ? ' focus' : ''}`, 'data-card': device.id },
-    h('header', null,
+    h('header', { title: editable ? 'Drag to move this device on the screen' : null },
       h('span', { class: 'swatch', style: `background:${kindOf(config, device).color}` }),
       isFocus
         ? h('h3', { text: device.name })
@@ -88,38 +130,45 @@ function card(site, config, device, { isFocus, connected, onScreen, actions }) {
     groups,
     h('div', { class: 'x-group' },
       h('div', { class: 'x-ports' },
-        socketButton(site, device, { device: device.id }, ports.length ? 'No specific port' : 'Device (no ports defined)', onScreen, 'device-level')))
+        socketButton(site, device, { device: device.id }, ports.length ? 'No specific port' : 'Device (no ports defined)', view, 'device-level')))
   );
 }
 
+const socketEl = (canvas, end) =>
+  canvas.querySelector(`.x-socket[data-owner="${CSS.escape(end.device)}"][data-key="${CSS.escape(endKey(end))}"]`);
+
 /**
- * Where a cable end attaches: the top edge of its port, so the dot and line
- * leave the port's label readable. Cables without a port share one socket and
- * are spread along it.
+ * Where the two ends of a cable attach and which way each leaves its port.
+ * A cable leaves through the edge of the port that faces the other end (down
+ * if the other end is lower, otherwise up), so it crosses the rows of ports
+ * instead of running along them, and neighbouring cables stay side by side.
  */
-function anchor(container, origin, end, nth) {
-  const el = container.querySelector(`.x-socket[data-owner="${CSS.escape(end.device)}"][data-key="${CSS.escape(endKey(end))}"]`);
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  if (end.port) return { x: r.left - origin.left + r.width / 2, y: r.top - origin.top };
-  return { x: r.left - origin.left + Math.min(12 + nth * 14, r.width - 8), y: r.top - origin.top + r.height / 2 };
+function attach(canvas, origin, cable, nthA, nthB) {
+  const ea = socketEl(canvas, cable.a);
+  const eb = socketEl(canvas, cable.b);
+  if (!ea || !eb) return null;
+  const ra = ea.getBoundingClientRect();
+  const rb = eb.getBoundingClientRect();
+  const point = (r, end, nth, dir) => ({
+    // Cables without a port share one socket and are spread along it.
+    x: r.left - origin.left + (end.port ? r.width / 2 : Math.min(12 + nth * 14, r.width - 8)),
+    y: (dir > 0 ? r.bottom : r.top) - origin.top,
+    dir,
+  });
+  const aBelow = ra.top > rb.top + 4;
+  const bBelow = rb.top > ra.top + 4;
+  return [point(ra, cable.a, nthA, bBelow ? 1 : -1), point(rb, cable.b, nthB, aBelow ? 1 : -1)];
 }
 
 function curve(a, b) {
-  const dx = Math.abs(b.x - a.x);
-  if (dx < 120) {
-    // Both ends in the same column: loop out to the side.
-    const out = 40 + Math.abs(b.y - a.y) * 0.15;
-    return `M${a.x} ${a.y} C${a.x + out} ${a.y} ${b.x + out} ${b.y} ${b.x} ${b.y}`;
-  }
-  const mid = (b.x - a.x) / 2;
-  return `M${a.x} ${a.y} C${a.x + mid} ${a.y} ${b.x - mid} ${b.y} ${b.x} ${b.y}`;
+  const reach = Math.max(28, Math.min(Math.hypot(b.x - a.x, b.y - a.y) * 0.45, 170));
+  return `M${a.x} ${a.y} C${a.x} ${a.y + a.dir * reach} ${b.x} ${b.y + b.dir * reach} ${b.x} ${b.y}`;
 }
 
-function drawLinks(container, site, cables, selected, actions) {
-  container.querySelector(':scope > svg.x-links')?.remove();
-  const origin = container.getBoundingClientRect();
-  const layer = s('svg', { class: 'x-links', width: container.scrollWidth, height: container.scrollHeight });
+function drawLinks(canvas, { site, cables, litCables }) {
+  canvas.querySelector(':scope > svg.x-links')?.remove();
+  const origin = canvas.getBoundingClientRect();
+  const layer = s('svg', { class: `x-links${litCables.size ? ' has-lit' : ''}`, width: canvas.scrollWidth, height: canvas.scrollHeight });
   // Lines are only drawn; the round handles at each end are what you grab or
   // click, and sit above everything so no line can cover a handle or a port.
   const handles = s('g', { class: 'x-handles' });
@@ -131,42 +180,60 @@ function drawLinks(container, site, cables, selected, actions) {
     return n;
   };
   for (const cable of cables) {
-    const a = anchor(container, origin, cable.a, nthAt(cable.a));
-    const b = anchor(container, origin, cable.b, nthAt(cable.b));
-    if (!a || !b) continue;
-    const [from, to] = a.x <= b.x ? [a, b] : [b, a];
-    const d = curve(from, to);
+    const ends = attach(canvas, origin, cable, nthAt(cable.a), nthAt(cable.b));
+    if (!ends) continue;
+    const [a, b] = ends;
+    const d = curve(a, b);
     const color = cableColor(cable);
-    const picked = selected?.type === 'cable' && selected.id === cable.id;
+    const lit = litCables.has(cable.id);
     const line = s(
       'g',
-      { class: `cable${picked ? ' strong' : ''}`, 'data-cable': cable.id },
+      { class: `cable${lit ? ' strong' : ''}`, 'data-cable': cable.id },
       s('path', { d, class: 'cable-halo' }),
       s('path', { d, class: 'cable-line', stroke: color }),
       cable.label ? s('text', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 5, class: 'cable-label', text: cable.label }) : null
     );
     const handle = (which, at) =>
       s('circle', {
-        cx: at.x, cy: at.y, r: 6, fill: color, class: 'x-handle', 'data-cable': cable.id, 'data-which': which,
+        cx: at.x, cy: at.y, r: 6, fill: color, class: `x-handle${lit ? ' lit' : ''}`, 'data-cable': cable.id, 'data-which': which,
         onpointerenter: () => line.classList.add('strong'),
-        onpointerleave: () => picked || line.classList.remove('strong'),
+        onpointerleave: () => lit || line.classList.remove('strong'),
       }, s('title', { text: `${cable.label ? `${cable.label}: ` : ''}${endLabel(site, cable.a)} → ${endLabel(site, cable.b)}` }));
     layer.append(line);
     handles.append(handle('a', a), handle('b', b));
   }
   layer.append(handles);
-  container.append(layer);
-  return layer;
+  canvas.append(layer);
 }
 
-/** Pointer handling: drag a cable end to another socket, or a free socket to another to add a cable. */
-function installDrag(container, getContext) {
-  if (container.dataset.wired) return;
-  container.dataset.wired = 'true';
+/** Positions of every card as currently shown, for saving. */
+function readPositions(canvas) {
+  const out = {};
+  for (const el of canvas.querySelectorAll('.x-card')) {
+    out[el.dataset.card] = { x: Math.round(el.offsetLeft), y: Math.round(el.offsetTop) };
+  }
+  return out;
+}
 
+function fitCanvas(canvas) {
+  let right = 0;
+  let bottom = 0;
+  for (const el of canvas.querySelectorAll('.x-card')) {
+    right = Math.max(right, el.offsetLeft + el.offsetWidth);
+    bottom = Math.max(bottom, el.offsetTop + el.offsetHeight);
+  }
+  canvas.style.minWidth = `${right + MARGIN}px`;
+  canvas.style.minHeight = `${bottom + MARGIN * 2}px`;
+}
+
+/**
+ * Pointer handling, wired once: drag a device by its header to move it, drag
+ * a cable end to another port, or drag a free port to another to add a cable.
+ */
+function installDrag(canvas) {
   const socketAt = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.x-socket') || null;
   const endOf = (el) => endFromKey(el.dataset.owner, el.dataset.key);
-  const clearMarks = () => container.querySelectorAll('.drop-ok, .drop-bad').forEach((el) => el.classList.remove('drop-ok', 'drop-bad'));
+  const clearMarks = () => canvas.querySelectorAll('.drop-ok, .drop-bad').forEach((el) => el.classList.remove('drop-ok', 'drop-bad'));
 
   function onMove(e) {
     if (!dragging) return;
@@ -174,24 +241,31 @@ function installDrag(container, getContext) {
       if (Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) < THRESHOLD) return;
       dragging.started = true;
       document.body.classList.add('is-dragging');
-      dragging.line = s('line', { class: 'x-rubber' });
-      container.querySelector('svg.x-links').append(dragging.line);
+      if (dragging.card) dragging.card.classList.add('moving');
+      else {
+        dragging.line = s('line', { class: 'x-rubber' });
+        canvas.querySelector('svg.x-links').append(dragging.line);
+      }
     }
     e.preventDefault();
-    const origin = container.getBoundingClientRect();
-    const { site } = getContext();
-    const fixed = anchor(container, origin, dragging.fixed, 0);
-    if (fixed) {
-      for (const [k, v] of Object.entries({ x1: fixed.x, y1: fixed.y, x2: e.clientX - origin.left, y2: e.clientY - origin.top })) {
-        dragging.line.setAttribute(k, v);
-      }
+    if (dragging.card) {
+      dragging.card.style.left = `${Math.max(0, dragging.left + e.clientX - dragging.x)}px`;
+      dragging.card.style.top = `${Math.max(0, dragging.top + e.clientY - dragging.y)}px`;
+      fitCanvas(canvas);
+      return drawLinks(canvas, current.links);
+    }
+    const origin = canvas.getBoundingClientRect();
+    const from = socketEl(canvas, dragging.fixed)?.getBoundingClientRect();
+    if (from) {
+      const at = { x1: from.left + from.width / 2 - origin.left, y1: from.top + from.height / 2 - origin.top, x2: e.clientX - origin.left, y2: e.clientY - origin.top };
+      for (const [k, v] of Object.entries(at)) dragging.line.setAttribute(k, v);
     }
     clearMarks();
     const target = socketAt(e);
     dragging.target = null;
     if (!target) return;
     const end = endOf(target);
-    const ok = !cableProblem(site, end, dragging.fixed, dragging.cableId);
+    const ok = !cableProblem(current.site, end, dragging.fixed, dragging.cableId);
     target.classList.add(ok ? 'drop-ok' : 'drop-bad');
     if (ok) dragging.target = end;
   }
@@ -204,10 +278,12 @@ function installDrag(container, getContext) {
     window.removeEventListener('pointercancel', onCancel);
     if (!done) return;
     done.line?.remove();
+    done.card?.classList.remove('moving');
     clearMarks();
     document.body.classList.remove('is-dragging');
-    const { actions } = getContext();
+    const { actions } = current;
     if (!done.started) return commit && done.click?.();
+    if (done.card) return commit ? actions.saveLayout(current.focusId, readPositions(canvas)) : actions.rerender();
     if (!commit || !done.target) return;
     if (done.cableId) {
       const unchanged = done.target.device === done.moving.device && endKey(done.target) === endKey(done.moving);
@@ -219,42 +295,52 @@ function installDrag(container, getContext) {
   const onUp = (e) => finish(e, true);
   const onCancel = (e) => finish(e, false);
 
-  container.addEventListener('pointerdown', (e) => {
+  canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || dragging) return;
-    const { site, editable, actions } = getContext();
+    const { site, editable, actions, onScreen } = current;
     const handle = e.target.closest?.('.x-handle');
     const socket = e.target.closest?.('.x-socket');
+    const header = e.target.closest?.('.x-card > header');
     const base = { x: e.clientX, y: e.clientY, started: false };
-    // Pressing a cabled port is the same as pressing the dot on it.
-    const socketEnd = !handle && socket ? endOf(socket) : null;
-    const socketCable = socketEnd?.port ? cableAt(site, socketEnd) : null;
-    const otherEnd = socketCable && (sameSocket(site, socketCable.a, socketEnd) ? socketCable.b : socketCable.a);
-    const grabbed = handle
-      ? { cable: site.cables.find((c) => c.id === handle.dataset.cable), which: handle.dataset.which }
-      : socketCable && current.onScreen.has(otherEnd.device)
-        ? { cable: socketCable, which: sameSocket(site, socketCable.a, socketEnd) ? 'a' : 'b' }
-        : null;
-    if (grabbed) {
-      const { cable, which } = grabbed;
-      if (!cable) return;
-      dragging = {
-        ...base, cableId: cable.id, which, moving: cable[which], fixed: which === 'a' ? cable.b : cable.a,
-        click: () => actions.select({ type: 'cable', id: cable.id }),
-      };
-    } else if (socket) {
-      if (socketCable) {
-        // Cabled to something off screen: a click brings that device on.
-        dragging = { ...base, fixed: socketEnd, click: () => actions.show(otherEnd.device), noDrag: true };
+
+    if (header && !e.target.closest('button')) {
+      if (!editable) return;
+      const el = header.parentElement;
+      dragging = { ...base, card: el, left: el.offsetLeft, top: el.offsetTop };
+    } else if (handle || socket) {
+      // Pressing a cabled port is the same as pressing the dot on it.
+      const socketEnd = !handle && socket ? endOf(socket) : null;
+      const socketCable = socketEnd?.port ? cableAt(site, socketEnd) : null;
+      const otherEnd = socketCable && (sameSocket(site, socketCable.a, socketEnd) ? socketCable.b : socketCable.a);
+      const grabbed = handle
+        ? { cable: site.cables.find((c) => c.id === handle.dataset.cable), which: handle.dataset.which }
+        : socketCable && onScreen.has(otherEnd.device)
+          ? { cable: socketCable, which: sameSocket(site, socketCable.a, socketEnd) ? 'a' : 'b' }
+          : null;
+      if (grabbed) {
+        const { cable, which } = grabbed;
+        if (!cable) return;
+        dragging = {
+          ...base, cableId: cable.id, which, moving: cable[which], fixed: which === 'a' ? cable.b : cable.a,
+          click: () => actions.select({ type: 'cable', id: cable.id }),
+        };
+      } else if (socketCable) {
+        // Cabled to something off screen: a click brings that device on and shows the cable.
+        dragging = { ...base, noDrag: true, click: () => {
+          actions.show(otherEnd.device);
+          actions.select({ type: 'cable', id: socketCable.id });
+        } };
       } else {
-        dragging = { ...base, fixed: socketEnd };
+        dragging = { ...base, fixed: socketEnd, click: () => actions.select(null) };
       }
-    } else return;
-    if (!editable || dragging.noDrag) {
-      const click = dragging.click;
-      dragging = null;
-      if (!click) return;
-      // Treat as a plain click on release.
-      window.addEventListener('pointerup', () => click(), { once: true });
+      if (!editable || dragging.noDrag) {
+        const click = dragging.click;
+        dragging = null;
+        if (click) window.addEventListener('pointerup', () => click(), { once: true });
+        return;
+      }
+    } else {
+      if (e.target === canvas) actions.select(null); // a click on empty space clears the highlight
       return;
     }
     e.preventDefault();
@@ -264,69 +350,109 @@ function installDrag(container, getContext) {
   });
 }
 
+/** Build the parts that persist between renders, so typing in the search box is never interrupted. */
+function skeleton(container) {
+  if (container._parts) return container._parts;
+  const parts = {
+    hint: h('span', { class: 'hint' }),
+    reset: h('button', { type: 'button', class: 'small', text: 'Reset arrangement', title: 'Put the devices back where they are placed automatically', onclick: () => current.actions.resetLayout(current.focusId) }),
+    finder: h('input', { type: 'search', class: 'x-finder', autocomplete: 'off', oninput: () => updateResults(parts) }),
+    results: h('div', { class: 'x-results-box' }),
+    canvas: h('div', { class: 'x-canvas' }),
+  };
+  parts.finder.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') parts.results.querySelector('button')?.click();
+  });
+  container.replaceChildren(
+    h('div', { class: 'x-bar' }, h('h2', { text: 'Cabling explorer' }), parts.hint, h('span', { class: 'spacer' }), parts.reset,
+      h('div', { class: 'x-find' }, parts.finder, parts.results)),
+    parts.canvas
+  );
+  installDrag(parts.canvas);
+  container._parts = parts;
+  return parts;
+}
+
+function updateResults(parts) {
+  const { site, config, onScreen, focusId, actions } = current;
+  const text = parts.finder.value.trim();
+  const matches = text ? searchDevices(site, config, text).filter((d) => !onScreen.has(d.id)).slice(0, 8) : [];
+  const pick = (id) => {
+    parts.finder.value = '';
+    parts.results.replaceChildren();
+    (focusId ? actions.show : actions.focus)(id);
+  };
+  parts.results.replaceChildren(
+    matches.length
+      ? h('ul', { class: 'x-results' }, matches.map((d) =>
+          h('li', null, h('button', { type: 'button', onclick: () => pick(d.id) },
+            h('strong', { text: d.name }), h('span', { text: ` ${where(site, d)}` })))))
+      : text ? h('p', { class: 'hint x-none', text: 'No other devices match.' }) : ''
+  );
+}
+
 /**
  * @param {{site: object, config: object, explorer: {focus: string|null, shown: string[]},
  *          selected: object|null, editable: boolean,
- *          actions: {focus, show, hide, select, moveEnd, addCable, rerender}}} ctx
+ *          actions: {focus, show, hide, select, moveEnd, addCable, saveLayout, resetLayout, rerender}}} ctx
  */
 export function renderExplorer(container, ctx) {
-  const { site, config, explorer, selected, actions } = ctx;
-  current = ctx;
-  installDrag(container, () => current);
+  const { site, config, explorer, selected, actions, editable } = ctx;
+  const parts = skeleton(container);
+  const { canvas } = parts;
   const devices = explorerDevices(site, explorer);
   const focus = devices[0];
   const onScreen = new Set(devices.map((d) => d.id));
-  current.onScreen = onScreen;
+  const saved = focus ? savedLayout(site, focus.id) : {};
 
-  const matches = finder.trim() ? searchDevices(site, config, finder).filter((d) => !onScreen.has(d.id)).slice(0, 8) : [];
-  const box = h('input', {
-    type: 'search', class: 'x-finder', value: finder, autocomplete: 'off',
-    placeholder: focus ? 'Add another device to the screen…' : 'Find a device to explore…',
-    'aria-label': focus ? 'Add another device to the screen' : 'Find a device to explore',
-    oninput: (e) => {
-      finder = e.target.value;
-      actions.rerender();
-    },
-  });
-  const pick = (id) => {
-    finder = '';
-    (focus ? actions.show : actions.focus)(id);
-  };
-  const results = matches.length
-    ? h('ul', { class: 'x-results' }, matches.map((d) =>
-        h('li', null, h('button', { type: 'button', onclick: () => pick(d.id) },
-          h('strong', { text: d.name }), h('span', { text: ` ${where(site, d)}` })))))
-    : finder.trim() ? h('p', { class: 'hint', text: 'No other devices match.' }) : null;
-
-  const hadFocus = document.activeElement?.classList?.contains('x-finder');
-  if (!focus) {
-    container.replaceChildren(
-      h('div', { class: 'x-bar' }, h('h2', { text: 'Cabling explorer' })),
-      h('p', { class: 'hint', text: 'Choose a device to see everything it is cabled to, port by port. You can also double-click a device in the rack view.' }),
-      h('div', { class: 'x-find' }, box, results)
-    );
-    if (hadFocus) box.focus();
-    return;
+  // The selected cable's whole run is highlighted, with the ports it uses.
+  const picked = selected?.type === 'cable' && site.cables.find((c) => c.id === selected.id);
+  const litCables = new Set();
+  const lit = new Set();
+  if (picked) {
+    for (const segment of traceCable(site, picked)) {
+      litCables.add(segment.cable.id);
+      for (const end of [segment.from, segment.to]) lit.add(`${end.device}|${endKey(end)}`);
+    }
   }
 
-  const connected = new Set(neighbours(site, focus.id).map((d) => d.id));
-  const cardOf = (device) => card(site, config, device, { isFocus: device === focus, connected: connected.has(device.id), onScreen, actions });
-  const others = devices.slice(1);
   const cables = site.cables.filter((c) => onScreen.has(c.a.device) && onScreen.has(c.b.device));
+  current = { site, config, actions, editable, onScreen, focusId: focus?.id ?? null, links: { site, cables, litCables } };
 
-  container.replaceChildren(
-    h('div', { class: 'x-bar' },
-      h('h2', { text: 'Cabling explorer' }),
-      h('span', { class: 'hint', text: ctx.editable
-        ? 'Drag a cable end (the dot) to another port to move it. Drag from a free port to another to add a cable. Click a dot to edit or delete its cable.'
-        : 'Click a cable end or a device for its details.' }),
-      h('span', { class: 'spacer' }),
-      h('div', { class: 'x-find' }, box, results)),
-    h('div', { class: 'x-columns' },
-      h('div', { class: 'x-column' }, cardOf(focus)),
-      h('div', { class: 'x-column' },
-        others.length ? others.map(cardOf) : h('p', { class: 'hint', text: `${focus.name} has no cables yet. Add another device to the screen, then drag from one port to another.` })))
+  parts.finder.placeholder = focus ? 'Add another device to the screen…' : 'Find a device to explore…';
+  parts.finder.setAttribute('aria-label', parts.finder.placeholder);
+  parts.reset.hidden = !editable || Object.keys(saved).length === 0;
+  updateResults(parts);
+
+  if (!focus) {
+    parts.hint.textContent = '';
+    canvas.removeAttribute('style');
+    canvas.replaceChildren(h('p', { class: 'hint x-empty', text: 'Choose a device to see everything it is cabled to, port by port. Search above, or double-click a device in the rack view.' }));
+    return;
+  }
+  parts.hint.textContent = editable
+    ? 'Drag a device by its title to arrange the screen. Drag a cable end (the dot) to another port to move it, or from a free port to add a cable. Click a port or dot to highlight its cable.'
+    : 'Click a port or cable end to highlight its cable.';
+
+  const connected = new Set(neighbours(site, focus.id).map((d) => d.id));
+  const cards = devices.map((device) =>
+    card(site, config, device, { isFocus: device === focus, connected: connected.has(device.id), onScreen, lit, actions, editable }));
+  canvas.replaceChildren(
+    ...cards,
+    devices.length === 1 ? h('p', { class: 'hint x-empty x-below', text: `${focus.name} has no cables yet. Add another device to the screen, then drag from one port to another.` }) : ''
   );
-  drawLinks(container, site, cables, selected, actions);
-  if (hadFocus) box.focus();
+
+  const places = arrange(
+    cards.map((el) => ({ id: el.dataset.card, width: el.offsetWidth, height: el.offsetHeight })),
+    saved,
+    Math.max(container.clientWidth - MARGIN * 2, 700)
+  );
+  for (const el of cards) {
+    el.style.left = `${places[el.dataset.card].x}px`;
+    el.style.top = `${places[el.dataset.card].y}px`;
+  }
+  const note = canvas.querySelector('.x-below');
+  if (note) note.style.top = `${places[focus.id].y + cards[0].offsetHeight + 20}px`;
+  fitCanvas(canvas);
+  drawLinks(canvas, current.links);
 }

@@ -15,6 +15,7 @@ import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
 import { PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
+import { cableColor } from './cables.js';
 import { confirmAction } from './dialog.js';
 import { h } from './dom.js';
 
@@ -442,6 +443,29 @@ function connectionsSection(device, site, config, actions, editable) {
 
 // ---- cable ---------------------------------------------------------------
 
+/** Swatches for the site's named cable colours, plus any other colour. */
+function colourPicker(cable, config, onPick) {
+  const swatch = (value, label) =>
+    h('button', {
+      type: 'button', class: `colour${(cable.color || '') === value ? ' selected' : ''}`, title: label, 'aria-label': label,
+      'aria-pressed': String((cable.color || '') === value), 'data-colour': value,
+      style: value ? `background:${cableColor({ color: value })}` : null, text: value ? '' : '—',
+      onclick: () => onPick(value),
+    });
+  const custom = Boolean(cable.color) && !config.cableColors.includes(cable.color);
+  return h(
+    'div',
+    { class: 'colours' },
+    swatch('', 'Default colour'),
+    config.cableColors.map((name) => swatch(name, name[0].toUpperCase() + name.slice(1))),
+    h('input', {
+      type: 'color', name: 'cable-color-custom', class: custom ? 'selected' : '', title: 'Any other colour', 'aria-label': 'Any other colour',
+      value: /^#[0-9a-f]{6}$/i.test(cable.color || '') ? cable.color : '#888888',
+      onchange: (e) => onPick(e.target.value),
+    })
+  );
+}
+
 function cableForm(cable, site, config, actions) {
   const { change, warn } = actions;
   const edit = (fn) => change((draft) => fn(draft.cables.find((c) => c.id === cable.id), draft));
@@ -484,7 +508,7 @@ function cableForm(cable, site, config, actions) {
     endRow('b', 'To'),
     row('Label', textInput('cable-label', cable.label, set('label'))),
     row('Type', select('cable-type', cable.type, [['', '—'], ...config.cableTypes.map((x) => [x, x])], set('type'))),
-    row('Colour', select('cable-color', cable.color, [['', '—'], ...config.cableColors.map((x) => [x, x[0].toUpperCase() + x.slice(1)])], set('color'))),
+    h('div', { class: 'form-row' }, h('span', { text: 'Colour' }), colourPicker(cable, config, set('color'))),
     row('Length', textInput('cable-length', cable.length, set('length'), { placeholder: 'e.g. 2m' })),
     row('Label at from', textInput('cable-labelA', cable.labelA, set('labelA'), { placeholder: 'If the ends are labelled differently' })),
     row('Label at to', textInput('cable-labelB', cable.labelB, set('labelB'))),

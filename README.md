@@ -28,7 +28,10 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
 - The **Explorer** view (or a double-click on a device) shows one device and
   everything cabled to it, port by port. Drag a cable end to another port to
   move it, or drag from one free port to another to add a cable. Patch panels
-  appear as devices in their own right.
+  appear as devices in their own right. Drag a device by its title to arrange
+  the screen; the arrangement is saved in the layout. Click a port to
+  highlight its cable and the ports it connects.
+- Select a cable to change its colour, from the site's swatches or any colour.
 - Patch-panel ports take one cable on the front and one on the rear; selecting
   any cable in a run highlights the whole run end to end.
 - The **Cables** view lists every cable, sortable and searchable, with a CSV
