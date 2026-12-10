@@ -1,0 +1,602 @@
+# Rack — Design
+
+A static web application for drawing and maintaining datacenter rack layouts:
+racks, the devices in them, the hardware inside those devices, and the cables
+between them.
+
+This document is the basis for the build. Sections marked **Stretch** are
+designed for now (the data model leaves room) but built later.
+
+## 1. Principles
+
+1. **Static site, no build step.** The repository *is* the web site. Copy the
+   files to any web server (or GitHub Pages) and it works. No Node, no bundler,
+   no framework, no server-side code, no third-party runtime dependencies.
+2. **One JSON file is the whole layout.** It can be downloaded, uploaded, and
+   dropped onto the page. Hosting a layout means placing that file next to
+   `index.html`.
+3. **Everything is optional.** The smallest useful device is a name, a rack and
+   a U position. A maintainer can stop there or go on to record every DIMM
+   serial number. No field beyond identity and position is ever required, and
+   empty fields are neither shown nor nagged about.
+4. **Physical first.** The tool draws what is physically in the rack. Logical
+   data (hostnames, IPs, VLANs, MACs) is stored and displayed when provided but
+   never drives the layout.
+5. **Never lose the user's data.** Unknown JSON fields are preserved on
+   round-trip, edits are autosaved locally, and every change can be undone.
+
+## 2. Hosting and files
+
+### 2.1 Startup sequence
+
+On load the page makes two requests relative to its own URL:
+
+| File          | Purpose                                   | If missing (404)          |
+|---------------|-------------------------------------------|---------------------------|
+| `config.json` | Overrides built-in defaults (section 2.3) | Built-in defaults are used |
+| `site.json`   | The starting layout (section 4)           | App starts empty           |
+
+Both are optional and a 404 is silent. A file that exists but fails to parse or
+validate produces a visible error with the reason; the app then starts empty
+rather than half-loaded.
+
+Neither file is committed to this repository, so a GitHub Pages deployment of
+the repo starts as a blank tool that anyone can drop their own file into. Both
+names are listed in `.gitignore`. Examples live in `examples/`:
+
+- `examples/site.example.json` — sample layout (converted from the legacy data
+  in section 10)
+- `examples/site.minimal.example.json` — the least a layout can contain
+- `examples/config.example.json` — every config key with its default
+
+When the app starts empty it offers three actions: create a rack, open a JSON
+file, or load the bundled example.
+
+### 2.2 Saving
+
+A static site cannot write to its own server, so there are three levels of
+"save":
+
+1. **Working copy (automatic).** Every change is written to the browser's
+   `localStorage`, keyed by page URL. Closing the tab loses nothing.
+2. **Download.** *Download JSON* saves the current layout as a file. To publish
+   it, the maintainer replaces `site.json` on the web host.
+3. **Upload.** *Open JSON*, or dragging a `.json` file anywhere onto the page,
+   replaces the current layout after a confirmation that shows what will be
+   replaced.
+
+**Which copy wins at startup.** `site.json` carries a `revision` counter and a
+`modified` timestamp, and the working copy records which revision it started
+from.
+
+- No working copy, or working copy has no unsaved edits → load `site.json`.
+- Working copy has unsaved edits → load the working copy and show a banner:
+  *"You have local changes not in the published layout — Download / Discard"*.
+- Working copy has unsaved edits **and** `site.json` has since moved to a newer
+  revision → show both, with dates, and make the user choose. Nothing is
+  merged automatically.
+
+The header always shows whether the view matches the published file or has
+unsaved local changes.
+
+**Stretch:** on browsers that support the File System Access API, *Save* can
+write straight back to a local `site.json`, removing the download step for
+someone running the site from their own machine.
+
+### 2.3 `config.json`
+
+Site-wide defaults and vocabulary. Every key is optional.
+
+| Key                 | Default            | Meaning |
+|---------------------|--------------------|---------|
+| `title`             | `"Rack"`           | Page title and header text |
+| `readOnly`          | `false`            | Hide all editing controls (for a published view) |
+| `defaultRackHeight` | `42`               | U height of a new rack |
+| `uNumbering`        | `"bottom-up"`      | Whether U1 is at the bottom or the top |
+| `theme`             | `"auto"`           | `light`, `dark` or `auto` |
+| `kinds`             | built-in list      | Device kinds and their colours (section 4.3) |
+| `statuses`          | built-in list      | Status names and their colours (section 4.3) |
+| `connectors`        | built-in list      | Port connector types and which may be cabled together |
+| `speeds`            | built-in list      | Port speeds offered in pickers |
+| `cableTypes`        | built-in list      | Cable media offered in pickers |
+| `cableColors`       | built-in list      | Named cable colours |
+| `customFields`      | `[]`               | Extra named fields to offer on devices |
+
+Lists in `config.json` *replace* the built-in list of the same name. A value in
+`site.json` that is not in the configured list is still loaded and shown; the
+lists only drive pickers and colours, never validation.
+
+### 2.4 Running locally
+
+Browsers block `fetch` and ES modules on `file://` URLs, so opening
+`index.html` by double-click will not work. Any static server does:
+
+```bash
+python3 -m http.server 8000
+```
+
+## 3. Technology
+
+- **HTML, CSS and JavaScript ES modules**, loaded directly by the browser.
+  No transpiling, so no TypeScript; types are documented with JSDoc comments.
+- **SVG** for racks, devices and cables. U positions are a regular grid, cables
+  are paths, and SVG prints and exports cleanly.
+- **Pointer Events** for drag and drop, so mouse, touch and pen share one code
+  path. (The HTML5 drag-and-drop API does not work on touch devices and gives
+  poor control over snapping.)
+- **No runtime dependencies.** If one ever becomes necessary it is vendored
+  into `vendor/` as a plain file, never fetched from a CDN.
+- **Target browsers:** current Chrome, Edge, Firefox and Safari.
+
+### 3.1 Repository layout
+
+```
+index.html
+css/
+  app.css
+js/
+  main.js            startup: load config, load site, mount UI
+  config.js          defaults, merge with config.json
+  store.js           in-memory state, change events, undo/redo, autosave
+  model/
+    schema.js        validation, version migration
+    ids.js           id generation
+    ports.js         expand port groups into ports
+    placement.js     U-space collision and fit checks
+    trace.js         follow a cable path through patch panels
+  io/
+    load.js          fetch site.json / config.json, file open, drop
+    export.js        JSON, CSV, SVG, print
+  ui/
+    racks.js         rack elevation rendering
+    drag.js          drag and drop
+    cables.js        cable overlay and cabling mode
+    inspector.js     device / rack / cable editing panel
+    inventory.js     unracked devices and template palette
+    floor.js         room and row overview
+    search.js
+examples/
+  site.example.json
+  site.minimal.example.json
+  config.example.json
+tests/
+  index.html         browser test runner
+  *.test.js
+DESIGN.md
+README.md
+```
+
+Everything under `js/model/` is pure logic with no DOM access, so it can be
+tested on its own.
+
+## 4. Data model (`site.json`)
+
+### 4.1 Shape
+
+```json
+{
+  "schema": 1,
+  "revision": 12,
+  "modified": "2026-12-10T15:00:00Z",
+  "name": "Ward Hall",
+  "rooms":     [],
+  "racks":     [],
+  "templates": [],
+  "devices":   [],
+  "cables":    []
+}
+```
+
+- Top-level collections are flat arrays; objects refer to each other by `id`.
+  Flat arrays keep a move between racks to a one-field change and keep diffs of
+  the file readable.
+- `id` values are short random strings generated by the app. They never change
+  and never carry meaning; names can be edited freely.
+- `schema` is the format version. `js/model/schema.js` migrates older versions
+  forward on load.
+- `revision` increases by one on each download.
+- Any property the app does not recognise is kept and written back unchanged.
+
+### 4.2 Rooms, rows and racks
+
+```json
+{ "id": "rm1", "name": "Server Room", "rows": [ { "id": "rw1", "name": "A" } ] }
+```
+
+```json
+{ "id": "r1", "name": "R1", "height": 42, "row": "rw1", "order": 3,
+  "notes": "" }
+```
+
+Only `id` and `name` are required on a rack. A rack with no `row` appears in a
+default "Unassigned" group, so a three-rack site never has to define a room.
+`height` defaults to `defaultRackHeight`; any height is allowed.
+
+### 4.3 Devices
+
+A device is anything that can be mounted in or associated with a rack.
+
+**Minimum:**
+
+```json
+{ "id": "d1", "name": "web-01", "rack": "r1", "u": 29 }
+```
+
+**Placement fields**
+
+| Field    | Default  | Meaning |
+|----------|----------|---------|
+| `rack`   | none     | Rack id. Absent means the device is unracked (section 5.4) |
+| `u`      | none     | Lowest U the device occupies |
+| `height` | `1`      | Height in U |
+| `face`   | `"full"` | `full` (occupies front and rear), `front` or `rear` (half depth) |
+
+**Identity fields**
+
+| Field      | Meaning |
+|------------|---------|
+| `name`     | Label drawn on the device. Usually the hostname |
+| `kind`     | `server`, `switch`, `patch-panel`, `blank`, `shelf`, `kvm`, `cable-manager`, `ups`, `pdu`, `storage`, `other`. Sets default colour and which editor sections are offered. Default `other` |
+| `role`     | Free text: what it is for ("MySQL Server") |
+| `status`   | `in-service`, `planned`, `spare`, `degraded`, `failed`, `to-move`, `retired`. Shown as a coloured marker on the device |
+| `alert`    | Short text drawn prominently on the device ("2 DIMM failures") with a `severity` of `info`, `warning` or `critical` |
+| `notes`    | Free multi-line text |
+| `template` | Template id this device was created from (section 4.4) |
+| `tags`     | List of strings, for search and filtering |
+
+**Asset fields** (all free text or dates): `manufacturer`, `model`, `serial`,
+`assetTag`, `trackingNumber`, `owner`, `purchased`, `warrantyEnds`.
+
+**Hardware** — offered for servers, available on any kind:
+
+```json
+{
+  "motherboard": { "model": "X12DPi-NT6", "serial": "" },
+  "firmware": [
+    { "component": "BIOS", "version": "1.4b", "date": "2025-03-02" },
+    { "component": "BMC",  "version": "01.01.26" }
+  ],
+  "cpus":    [ { "model": "Xeon Gold 6338", "count": 2, "speedGHz": 2.0, "cores": 32 } ],
+  "memory":  [ { "type": "DDR4 ECC RDIMM", "count": 16, "sizeGB": 32, "speedMHz": 3200 } ],
+  "storage": [
+    { "type": "nvme-u2", "count": 4, "size": "3.84TB", "model": "PM9A3" },
+    { "type": "hdd", "count": 1, "size": "16TB", "serial": "ZL2ABC12", "bay": "7" }
+  ],
+  "controllers": [ { "type": "HBA", "model": "9500-8i", "firmware": "" } ],
+  "cards":       [ { "slot": "2", "type": "NIC", "model": "ConnectX-6 Dx" } ],
+  "psus":        [ { "count": 2, "watts": 1200 } ],
+  "software":    [ { "name": "Ubuntu Server", "version": "24.04" } ],
+  "custom":      { "Rail kit": "installed" }
+}
+```
+
+- Storage `type` is one of `hdd`, `ssd`, `nvme-m2`, `nvme-u2`, `nvme-u3`.
+- Every component line may be a summary (`count: 16`) or an individual item
+  (`count` omitted, `serial` given). Both forms can be mixed, so a maintainer
+  can start with "16 × 32GB" and later record serials for the two that were
+  replaced.
+- The device shows a one-line summary derived from whatever is present, for
+  example *"2 × Xeon Gold 6338 (64 cores) · 512GB · 4 × 3.84TB NVMe"*.
+
+**Logical network fields:** `hostname` (when different from `name`), `domain`,
+and per-port `ip`, `mac`, `vlan` (section 4.5). Stored and shown, never
+required.
+
+**Credentials are out of scope.** There are no password fields, and the editor
+says so. `site.json` is served to anyone who can reach the page.
+
+**Text is always plain text.** Notes and alerts are never interpreted as HTML,
+because layouts are routinely loaded from dropped files. Emphasis that legacy
+data expressed with HTML tags is carried by `status` and `alert` instead.
+
+### 4.4 Templates
+
+A template is a reusable description of a model — "Example Networks DS-2410",
+"Supermicro 2U twin" — holding any of the device fields except placement,
+serials and names:
+
+```json
+{ "id": "t1", "name": "Switch 2x100G 8x25G", "kind": "switch", "height": 1,
+  "portGroups": [ ] }
+```
+
+Creating a device from a template **copies** the template's fields into the
+device and records `template` for reference. Devices are therefore complete on
+their own, the file stays readable by other tools, and one unusual unit can be
+edited without affecting its siblings. An *Apply template changes* action
+pushes later template edits to chosen devices.
+
+Templates are entirely optional; a device can be created blank.
+
+### 4.5 Ports
+
+Ports are defined in groups, the way they are described in conversation:
+
+```json
+"portGroups": [
+  { "id": "g1", "count": 1,  "speed": "1G",  "connector": "RJ45",   "role": "ipmi" },
+  { "id": "g2", "count": 2,  "speed": "10G", "connector": "RJ45" },
+  { "id": "g3", "count": 8,  "speed": "25G", "connector": "SFP28", "prefix": "sfp28-" },
+  { "id": "g4", "count": 2,  "speed": "100G","connector": "QSFP28", "face": "front" }
+]
+```
+
+| Field       | Meaning |
+|-------------|---------|
+| `count`     | Number of ports in the group |
+| `speed`     | `100M`, `1G`, `2.5G`, `10G`, `25G`, `40G`, `100G`, `400G` (configurable) |
+| `connector` | `RJ45`, `SFP`, `SFP+`, `SFP28`, `QSFP+`, `QSFP28`, `QSFP-DD`, `LC`, `MPO` (configurable) |
+| `role`      | `data` (default), `ipmi`, `mgmt`, `console`, `uplink` |
+| `prefix`, `start` | Port naming: `prefix` + number from `start` (default `1`) |
+| `face`      | `front` or `rear`; where the ports are, for drawing |
+
+A port is addressed as *group id + index* (`g3:5`), so individual ports are not
+stored unless they carry data. Per-port details are sparse overrides:
+
+```json
+"ports": {
+  "g1:1": { "ip": "10.1.8.29", "mac": "3c:ec:ef:00:00:01" },
+  "g3:5": { "name": "uplink-a", "vlan": "110,120", "transceiver": "25G SR" }
+}
+```
+
+Reducing a group's `count` below a port that has a cable or overrides is
+blocked with a message naming what is in the way.
+
+The port-group editor is a small table: quantity, speed, connector, role. A
+text shorthand such as `10x10G RJ45, 10x25G SFP28, 2x100G QSFP28` can be typed
+or pasted to fill it.
+
+### 4.6 Cables
+
+```json
+{ "id": "c1",
+  "a": { "device": "d1", "port": "g2:1" },
+  "b": { "device": "d9", "port": "g3:5" },
+  "label": "A-R1-29-1", "type": "DAC", "color": "blue", "length": "2m",
+  "notes": "" }
+```
+
+- Only the two `device` references are required. `port` is optional at each
+  end, so a maintainer can record "this server goes to that switch" before any
+  ports are defined, and fill in ports later.
+- `label`, `type` (`Cat6`, `Cat6a`, `DAC`, `AOC`, `OM4`, `OS2`, …), `color`,
+  `length` and `notes` are optional. A cable may also carry a separate
+  `labelA` / `labelB` when the two ends are labelled differently.
+- A port holds at most one cable. Deleting a device deletes its cables after a
+  confirmation that lists them.
+- **Compatibility is a warning, not a rule.** Cabling `RJ45` to `SFP28` shows a
+  warning that can be dismissed; the connector compatibility table is in
+  config. Reality contains media converters.
+- **Stretch — breakout cables:** one `QSFP28` end fanning out to four `SFP28`
+  ends, modelled as `b` being a list of endpoints.
+
+### 4.7 Patch panels
+
+A patch panel is a device of kind `patch-panel` whose ports are
+**pass-through**: each port has a front and a rear side, and each side may hold
+one cable.
+
+```json
+"a": { "device": "pp1", "port": "g1:12", "side": "rear" }
+```
+
+*Trace* on any port or cable follows the path through any number of panels and
+shows the whole run — server → panel → panel → switch — highlighting every
+segment. The connection table lists the far end of the trace as well as the
+immediate neighbour.
+
+### 4.8 Stretch items the model leaves room for
+
+- **Power:** `pdu` and `ups` kinds exist now as mountable devices. Later:
+  outlet groups (reusing the port-group structure), power cables, A/B feeds and
+  per-rack load totals. Zero-U vertical PDUs get a `mount: "side"` placement.
+- **Multi-node chassis:** a `nodes` list on a device, each node with its own
+  name, hardware and ports (the 8-node 3U grader chassis in the sample data).
+  Until then such a chassis is one device with notes.
+- **Rack weight and heat totals** from optional per-device `weightKg` and
+  `watts`.
+- **Planned changes:** `status: "planned"` and `"to-move"` cover the simple
+  cases now; a full draft-versus-live overlay is later.
+
+## 5. User interface
+
+### 5.1 Layout
+
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│ Title    [search]          Racks | Floor     Undo Redo  Open Download │
+├──────────┬───────────────────────────────────────────────┬────────────┤
+│ Inventory│                                               │ Inspector  │
+│          │   Rack R1        Rack R2        Rack R3       │            │
+│ Unracked │   ┌────────┐     ┌────────┐     ┌────────┐    │ (selected  │
+│ Templates│   │        │     │        │     │        │    │  rack,     │
+│          │   │        │     │        │     │        │    │  device or │
+│          │   └────────┘     └────────┘     └────────┘    │  cable)    │
+└──────────┴───────────────────────────────────────────────┴────────────┘
+```
+
+Both side panels collapse. With `readOnly` set, editing controls and the
+template palette are hidden and the inspector becomes a details view.
+
+### 5.2 Rack view
+
+- Racks are drawn side by side as elevations with numbered U positions,
+  scrolling horizontally. A control picks which racks are shown (all, a row, or
+  a hand-picked set) and a zoom control scales them.
+- Each device is a block spanning its U height, coloured by kind, showing its
+  name, a secondary line (role or hardware summary, configurable), a status
+  marker, and its alert text if any.
+- A **Front / Rear** toggle switches the face. Full-depth devices appear on
+  both; half-depth devices only on their own face, with the opposite face
+  showing the space as free.
+- At high zoom, devices draw their individual ports, coloured by connector
+  type and filled when cabled.
+- Empty U positions are visibly empty and are drop targets.
+
+### 5.3 Drag and drop
+
+- Drag a device to another U in the same rack, to another rack, or to the
+  unracked list. Drag a template from the palette into a rack to create a
+  device. Blanks drag like any other device.
+- While dragging, the target position is highlighted green when the device
+  fits and red when it does not. A device fits when every U it needs exists in
+  the rack and is free on the faces it occupies.
+- Dropping on an invalid position returns the device to where it came from.
+  Devices are never pushed aside or swapped automatically.
+- Cables stay attached when a device moves.
+- Dragging the bottom edge of a device changes its height, subject to the same
+  fit check.
+- Keyboard equivalent: select a device, arrow keys move it one U, with
+  `Shift` + arrow moving to the neighbouring rack.
+- Every move is one undo step.
+
+### 5.4 Inventory panel
+
+- **Unracked:** devices with no rack — spares, items in transit, failed
+  hardware pulled for repair. Dragging out of a rack to here keeps the device
+  and its details. Deleting is a separate, explicit action.
+- **Templates:** the palette of reusable models, plus built-in generic entries
+  (1U server, 2U server, 1U switch, 1U blank, 2U blank, 24-port patch panel).
+
+### 5.5 Inspector
+
+Selecting a rack, device or cable opens it in the inspector. For a device the
+sections are: Identity, Placement, Asset, Hardware, Ports, Connections, Notes.
+
+- Sections with no data are collapsed to a single *Add…* line, so a minimal
+  device looks minimal.
+- Repeating items (CPUs, memory, drives, firmware, software) are small tables
+  with add and remove.
+- *Save as template* turns the current device into a template.
+- *Duplicate* copies a device, without serial numbers or cables, into the
+  unracked list.
+
+### 5.6 Cabling
+
+- **Creating:** choose *Connect* on a device or port, then click the target
+  device or port. With ports defined, a picker lists free ports and marks
+  incompatible ones. Without ports, the cable is device-to-device.
+- **Display:** cables are not all drawn at once — across several racks that is
+  unreadable. Selecting or hovering a device draws its cables and dims
+  everything else; selecting a cable highlights both ends. A *Show all cables*
+  toggle exists for small sites. Cables are drawn in their assigned colour,
+  with the label at the midpoint when zoomed in.
+- **Connections table:** per device, one row per port: port name, cable label,
+  far device and port, traced far end, cable type and length.
+- **Cable schedule:** a site-wide table of every cable, sortable and
+  filterable, exportable as CSV for labelling and purchasing.
+
+### 5.7 Floor view
+
+For sites larger than fit on screen as elevations.
+
+- Rooms contain rows; rows contain racks in order. Each rack is drawn as a
+  compact tile showing its name, how full it is, and its worst device status.
+- Clicking a row opens that row in the rack view; clicking a rack opens it
+  alone. Racks can be dragged to reorder or move between rows.
+- A site with no rooms defined skips this view entirely.
+
+### 5.8 Search and filtering
+
+One search box matches across name, hostname, role, serial, asset tag, tracking
+number, model, IP, MAC, cable label, tags and notes. Results list the device
+with its rack and U; choosing one scrolls to it and selects it. Filters dim
+devices by kind, status or tag.
+
+### 5.9 Undo, validation and feedback
+
+- Undo and redo cover every change, for the length of the session.
+- Problems are reported in a single *Issues* list rather than blocking edits:
+  overlapping devices, devices outside their rack's height, cables to missing
+  devices or ports, connector mismatches, duplicate serial numbers or IPs.
+  Loaded files with such problems still load.
+
+### 5.10 Export and print
+
+- **JSON** — the full layout (section 2.2).
+- **CSV** — device inventory; cable schedule.
+- **SVG / print** — a print stylesheet lays out rack elevations one or more per
+  page with a legend; individual racks can be saved as SVG.
+
+## 6. Scale
+
+The target is hundreds of racks and thousands of devices in one file, while
+staying pleasant at three racks.
+
+- The rack view draws only racks that are scrolled into view.
+- Ports and cable labels are drawn only above a zoom threshold.
+- Lookups (device by id, cables by device, occupancy by rack) are indexed in
+  memory and rebuilt incrementally.
+- Autosave is debounced. If the layout outgrows `localStorage`, the working
+  copy moves to IndexedDB.
+
+## 7. Accessibility and input
+
+- All actions are reachable by keyboard; drag and drop has the keyboard
+  equivalent in section 5.3.
+- Status is never conveyed by colour alone — markers also differ in shape and
+  carry text in the inspector.
+- Works with touch for viewing and basic moves; dense editing assumes a
+  desktop-sized screen.
+
+## 8. Testing
+
+- `js/model/` is covered by unit tests that run in the browser from
+  `tests/index.html`, with no tooling to install.
+- Covered: port expansion, placement and collision, cable tracing through
+  patch panels, schema validation and migration, and round-trip preservation
+  of unknown fields.
+- The example files in `examples/` are loaded by the tests so they cannot
+  drift from the schema.
+
+## 9. Build order
+
+1. **Skeleton and loading.** Page shell, config defaults and `config.json`,
+   `site.json` loading, schema validation, read-only rack rendering of the
+   example file.
+2. **Editing racks and devices.** Create and edit racks and devices, drag and
+   drop, unracked list, undo and redo, autosave, download, upload and drop.
+3. **Device detail.** Inspector sections for asset and hardware fields,
+   templates, port groups, search.
+4. **Cabling.** Cables, cabling mode, connections table, patch panels and
+   trace, cable schedule, compatibility warnings.
+5. **Scale and output.** Rooms and rows, floor view, front and rear faces,
+   lazy drawing, print, SVG and CSV export, issues list.
+6. **Stretch.** Power, multi-node chassis, breakout cables, direct file save.
+
+Each stage leaves a usable tool.
+
+## 10. Sample data
+
+The maintainer's existing layout is a text file of lines in the form
+`RACK/UNITS  name  notes`, where `UNITS` is a comma-separated list of the U
+positions the device occupies. It converts as follows, and the result becomes
+`examples/site.example.json`:
+
+| Legacy                                   | New |
+|------------------------------------------|-----|
+| `R1/30,31`                               | `rack` = rack named "R1", `u: 30`, `height: 2` |
+| Hostname (`srv-01`)                | `name`, `kind: "server"` |
+| `Networking Switch …`                    | `kind: "switch"`, `name` from the remaining text |
+| `Vendor 2x100,8x25`                    | `manufacturer`, plus port groups 2 × 100G QSFP28 and 8 × 25G SFP28 |
+| Description (`Web Server`)            | `role` |
+| `(16 core)`                              | a `cpus` entry carrying only the core count |
+| `<font color=red>Hardware Failure</font>`| `status: "failed"`, `alert` with `severity: "critical"` |
+| `<font color=blue>Move from …</font>`    | `status: "to-move"`, `alert` with `severity: "info"` |
+
+Three racks and roughly forty devices, most with nothing more
+than a name, position and role — which is exactly the minimal end of the range
+this tool must handle well. This conversion is done once by hand; importing the
+legacy format is not an application feature.
+
+## 11. Open questions
+
+1. **U numbering** — assumed U1 at the bottom, matching the legacy data's
+   usual convention. Confirm for these racks.
+2. **Connector types of existing switches** — the legacy notes give counts and
+   speeds only (`12x10`, `24x10 (SFP)`); the example file will assume SFP+ for
+   10G and QSFP28 for 100G unless told otherwise.
+3. **Read-only publishing** — whether the hosted copy should be viewable but
+   not editable by visitors (`readOnly: true`), with editing done on a local
+   copy.

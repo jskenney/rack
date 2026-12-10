@@ -50,3 +50,8 @@ Thumbs.db
 *.out
 *.bbl
 *.blg
+
+# Local site data (examples live in examples/) #
+################################################
+/site.json
+/config.json
