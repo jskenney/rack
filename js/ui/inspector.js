@@ -4,11 +4,12 @@
 
 import { kindOf, statusOf } from '../config.js';
 import {
-  cablesOf, duplicateDevice, firstFit, highestUsedUnit, placeDevice, removeRack,
-  setOrDelete, unrackDevice,
+  applyTemplate, cablesOf, duplicateDevice, firstFit, highestUsedUnit, placeDevice,
+  portGroupBlockers, removeRack, removeTemplate, saveAsTemplate, setOrDelete, unrackDevice,
 } from '../model/edit.js';
+import { newId } from '../model/ids.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
-import { expandPorts } from '../model/ports.js';
+import { PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
 import { confirmAction } from './dialog.js';
 import { h } from './dom.js';
@@ -146,10 +147,10 @@ function numberInput(name, value, onCommit, attrs = {}) {
   });
 }
 
-function select(name, value, options, onCommit) {
+function select(name, value, options, onCommit, attrs = {}) {
   const el = h(
     'select',
-    { name, onchange: (e) => onCommit(e.target.value) },
+    { name, ...attrs, onchange: (e) => onCommit(e.target.value) },
     options.map(([id, label]) => h('option', { value: id, text: label }))
   );
   if (!options.some(([id]) => id === (value ?? ''))) el.append(h('option', { value, text: value }));
@@ -159,12 +160,268 @@ function select(name, value, options, onCommit) {
 
 const isWhole = (n) => Number.isInteger(n) && n >= 1;
 
+// Sections the user has opened or closed by hand, for the current selection.
+// Otherwise a section is open exactly when it has something in it.
+const userOpen = new Map();
+let userOpenFor = null;
+let pendingFocus = null; // name of the field to focus after the next render
+
+function collapsible(key, title, hasData, ...body) {
+  const open = userOpen.has(key) ? userOpen.get(key) : hasData;
+  const details = h(
+    'details',
+    { class: 'inspector-section', open },
+    h('summary', null, h('h3', { text: title }), hasData ? null : h('span', { class: 'add-hint', text: 'Add…' })),
+    body
+  );
+  details.firstChild.addEventListener('click', () => userOpen.set(key, !details.open));
+  return details;
+}
+
+// ---- asset ---------------------------------------------------------------
+
+const ASSET_FIELDS = [
+  ['hostname', 'Hostname'], ['domain', 'Domain'], ['manufacturer', 'Manufacturer'], ['model', 'Model'],
+  ['serial', 'Serial'], ['assetTag', 'Asset tag'], ['trackingNumber', 'Tracking no.'], ['owner', 'Owner'],
+  ['purchased', 'Purchased', 'date'], ['warrantyEnds', 'Warranty ends', 'date'],
+];
+const TEMPLATE_ASSET_FIELDS = ASSET_FIELDS.filter(([key]) => key === 'manufacturer' || key === 'model');
+
+function assetSection(obj, edit, isTemplate) {
+  const list = isTemplate ? TEMPLATE_ASSET_FIELDS : ASSET_FIELDS;
+  const hasData = list.some(([key]) => has(obj[key])) || has(obj.tags);
+  return collapsible(
+    'asset', isTemplate ? 'Model' : 'Asset', hasData,
+    list.map(([key, label, type]) =>
+      row(label, textInput(key, obj[key], (v) => edit((o) => setOrDelete(o, key, v)), type ? { type } : {}))),
+    isTemplate ? null : row('Tags', textInput('tags', (obj.tags || []).join(', '), (v) =>
+      edit((o) => {
+        const tags = [...new Set(v.split(',').map((t) => t.trim()).filter(Boolean))];
+        setOrDelete(o, 'tags', tags.length ? tags : null);
+      }), { placeholder: 'comma, separated' }))
+  );
+}
+
+// ---- hardware ------------------------------------------------------------
+
+const STORAGE_TYPES = ['hdd', 'ssd', 'nvme-m2', 'nvme-u2', 'nvme-u3'].map((t) => [t, storageLabel(t)]);
+const text = (k, l, w = 2) => ({ k, l, w });
+const num = (k, l, w = 1) => ({ k, l, w, number: true });
+
+const HARDWARE_LISTS = [
+  { key: 'cpus', title: 'CPUs', one: 'CPU', cols: [text('model', 'Model', 3), num('count', 'Qty'), num('speedGHz', 'GHz'), num('cores', 'Cores each')] },
+  { key: 'memory', title: 'Memory', one: 'Memory', cols: [text('type', 'Type'), num('count', 'Qty'), num('sizeGB', 'GB each'), num('speedMHz', 'MHz'), text('serial', 'Serial')] },
+  { key: 'storage', title: 'Storage', one: 'Drive', cols: [{ k: 'type', l: 'Type', w: 2, options: STORAGE_TYPES }, num('count', 'Qty'), text('size', 'Size', 1), text('model', 'Model'), text('bay', 'Bay', 1), text('serial', 'Serial')] },
+  { key: 'controllers', title: 'Controllers', one: 'Controller', cols: [text('type', 'Type (HBA, RAID)'), text('model', 'Model'), text('firmware', 'Firmware')] },
+  { key: 'cards', title: 'Add-in cards', one: 'Card', cols: [text('type', 'Type (NIC, GPU)'), text('slot', 'Slot', 1), text('model', 'Model', 3)] },
+  { key: 'psus', title: 'Power supplies', one: 'PSU', cols: [text('model', 'Model', 3), num('count', 'Qty'), num('watts', 'Watts')] },
+  { key: 'firmware', title: 'Firmware', one: 'Firmware', cols: [text('component', 'Component (BIOS, BMC)'), text('version', 'Version'), { k: 'date', l: 'Date', w: 2, type: 'date' }] },
+  { key: 'software', title: 'Software', one: 'Software', cols: [text('name', 'Name', 3), text('version', 'Version')] },
+];
+
+function itemControl(listKey, index, col, item, edit) {
+  const name = `${listKey}.${index}.${col.k}`;
+  const commit = (value) => edit((o) => setOrDelete(o[listKey][index], col.k, value));
+  const attrs = { placeholder: col.l, title: col.l, 'aria-label': col.l, style: `--w:${col.w}` };
+  if (col.options) return select(name, item[col.k], [['', col.l], ...col.options], commit, attrs);
+  if (col.number) return numberInput(name, item[col.k], commit, { ...attrs, min: 0, step: 'any' });
+  return textInput(name, item[col.k], commit, col.type ? { ...attrs, type: col.type } : attrs);
+}
+
+function itemList(def, obj, edit) {
+  const items = obj[def.key] || [];
+  if (!items.length) return null;
+  return h(
+    'div',
+    { class: 'item-list' },
+    h('h4', { text: def.title }),
+    items.map((item, i) =>
+      h(
+        'div',
+        { class: 'item-row' },
+        def.cols.map((col) => itemControl(def.key, i, col, item, edit)),
+        h('button', {
+          type: 'button', class: 'icon-button small', text: '×', 'aria-label': `Remove ${def.one}`, title: 'Remove',
+          onclick: () => edit((o) => {
+            o[def.key].splice(i, 1);
+            if (!o[def.key].length) delete o[def.key];
+          }),
+        })
+      )
+    )
+  );
+}
+
+function customFields(obj, edit, config) {
+  const custom = obj.custom || {};
+  const keys = [...new Set([...config.customFields.filter((k) => typeof k === 'string'), ...Object.keys(custom)])];
+  const setCustom = (key, value) => edit((o) => {
+    o.custom ??= {};
+    setOrDelete(o.custom, key, value);
+    if (!Object.keys(o.custom).length) delete o.custom;
+  });
+  const nameBox = h('input', { type: 'text', name: 'custom-new-name', placeholder: 'Field name', 'aria-label': 'New field name', autocomplete: 'off' });
+  const valueBox = h('input', { type: 'text', name: 'custom-new-value', placeholder: 'Value', 'aria-label': 'New field value', autocomplete: 'off' });
+  const add = () => {
+    const key = nameBox.value.trim();
+    const value = valueBox.value.trim();
+    if (key && value) setCustom(key, value);
+  };
+  valueBox.addEventListener('change', add);
+  return h(
+    'div',
+    { class: 'item-list' },
+    h('h4', { text: 'Other fields' }),
+    keys.map((key) => row(key, textInput(`custom.${key}`, custom[key], (v) => setCustom(key, v)))),
+    h('div', { class: 'item-row' }, nameBox, valueBox, h('button', { type: 'button', class: 'small', text: 'Add', onclick: add }))
+  );
+}
+
+function hardwareSection(obj, edit, config, isTemplate) {
+  const summary = hardwareSummary(obj);
+  const hasData = HARDWARE_LISTS.some((def) => has(obj[def.key])) || has(obj.motherboard) || has(obj.custom);
+  const setBoard = (key) => (value) => edit((o) => {
+    o.motherboard ??= {};
+    setOrDelete(o.motherboard, key, value);
+    if (!Object.keys(o.motherboard).length) delete o.motherboard;
+  });
+  return collapsible(
+    'hardware', 'Hardware', hasData,
+    summary ? h('p', { class: 'summary', text: summary }) : null,
+    row('Motherboard', textInput('motherboard.model', obj.motherboard?.model, setBoard('model'), { placeholder: 'Model' })),
+    isTemplate ? null : row('Board serial', textInput('motherboard.serial', obj.motherboard?.serial, setBoard('serial'))),
+    HARDWARE_LISTS.map((def) => itemList(def, obj, edit)),
+    h(
+      'div',
+      { class: 'add-buttons' },
+      HARDWARE_LISTS.map((def) =>
+        h('button', {
+          type: 'button', class: 'small', text: `+ ${def.one}`,
+          onclick: () => {
+            pendingFocus = `${def.key}.${(obj[def.key] || []).length}.${def.cols[0].k}`;
+            edit((o) => (o[def.key] ??= []).push({}));
+          },
+        })
+      )
+    ),
+    isTemplate ? null : customFields(obj, edit, config)
+  );
+}
+
+// ---- ports ---------------------------------------------------------------
+
+function portsSection(obj, edit, { site, config, actions, isTemplate }) {
+  const groups = obj.portGroups || [];
+  const reject = (message) => {
+    actions.warn(message);
+    actions.refresh();
+  };
+  // Shrinking or removing a group must not orphan cables or recorded details.
+  const blocked = (group, newCount) => {
+    if (isTemplate) return false;
+    const reasons = portGroupBlockers(site, obj, group.id, newCount);
+    if (!reasons.length) return false;
+    const more = reasons.length > 3 ? ` and ${reasons.length - 3} more` : '';
+    reject(`Cannot remove those ports: ${reasons.slice(0, 3).join(', ')}${more}.`);
+    return true;
+  };
+  const setGroup = (i, key) => (value) => edit((o) => setOrDelete(o.portGroups[i], key, value));
+
+  const groupRow = (group, i) =>
+    h(
+      'div',
+      { class: 'item-row' },
+      numberInput(`pg.${i}.count`, group.count, (count) => {
+        if (!isWhole(count)) return reject('A port group needs at least one port.');
+        if (!blocked(group, count)) edit((o) => { o.portGroups[i].count = count; });
+      }, { title: 'Quantity', 'aria-label': 'Quantity', style: '--w:0.9' }),
+      select(`pg.${i}.speed`, group.speed, [['', 'Speed'], ...config.speeds.map((x) => [x, x])], setGroup(i, 'speed'), { 'aria-label': 'Speed', style: '--w:1.6' }),
+      select(`pg.${i}.connector`, group.connector, [['', 'Connector'], ...config.connectors.map((x) => [x, x])], setGroup(i, 'connector'), { 'aria-label': 'Connector', style: '--w:2' }),
+      select(`pg.${i}.role`, group.role || 'data', PORT_ROLES.map((r) => [r, r === 'ipmi' ? 'IPMI' : r[0].toUpperCase() + r.slice(1)]),
+        (role) => edit((o) => setOrDelete(o.portGroups[i], 'role', role === 'data' ? null : role)), { 'aria-label': 'Role', style: '--w:1.8' }),
+      textInput(`pg.${i}.prefix`, group.prefix, setGroup(i, 'prefix'), { placeholder: 'Prefix', title: 'Port name prefix, e.g. "eth"', 'aria-label': 'Port name prefix', style: '--w:1' }),
+      h('button', {
+        type: 'button', class: 'icon-button small', text: '×', 'aria-label': 'Remove port group', title: 'Remove',
+        onclick: () => {
+          if (blocked(group, 0)) return;
+          edit((o) => {
+            o.portGroups.splice(i, 1);
+            if (!o.portGroups.length) delete o.portGroups;
+          });
+        },
+      })
+    );
+
+  const shorthand = h('input', {
+    type: 'text', name: 'port-shorthand', autocomplete: 'off', 'aria-label': 'Add ports from text',
+    placeholder: 'e.g. 2x10G RJ45, 1x1G RJ45 (IPMI)',
+  });
+  const addShorthand = () => {
+    if (!shorthand.value.trim()) return;
+    const { groups: parsed, errors } = parsePortShorthand(shorthand.value, config);
+    if (errors.length) return actions.warn(errors.join(' '));
+    edit((o) => (o.portGroups ??= []).push(...parsed.map((g) => ({ id: newId('g'), ...g }))));
+  };
+  shorthand.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addShorthand();
+    }
+  });
+
+  const ports = isTemplate ? [] : expandPorts(obj);
+  const setPort = (id, key) => (value) => edit((o) => {
+    o.ports ??= {};
+    o.ports[id] ??= {};
+    setOrDelete(o.ports[id], key, value);
+    if (!Object.keys(o.ports[id]).length) delete o.ports[id];
+    if (!Object.keys(o.ports).length) delete o.ports;
+  });
+  const hasPortDetails = has(obj.ports) && Object.keys(obj.ports).length > 0;
+
+  return collapsible(
+    'ports', 'Ports', groups.length > 0,
+    groups.length ? h('p', { class: 'summary', text: describePortGroups(obj) }) : null,
+    groups.map(groupRow),
+    h('div', { class: 'item-row' }, shorthand, h('button', { type: 'button', class: 'small', text: 'Add ports', onclick: addShorthand })),
+    ports.length
+      ? collapsible(
+          'port-details', 'Per-port details', hasPortDetails,
+          h('div', { class: 'port-grid' },
+            ['Port', 'IP', 'MAC', 'VLAN'].map((label) => h('span', { class: 'port-grid-head', text: label })),
+            ports.map((port) => {
+              const own = obj.ports?.[port.id] || {};
+              const cell = (key, placeholder) =>
+                textInput(`port.${port.id}.${key}`, own[key], setPort(port.id, key), { placeholder, 'aria-label': `${port.name} ${key}` });
+              return [cell('name', port.name), cell('ip', ''), cell('mac', ''), cell('vlan', '')];
+            }))
+        )
+      : null
+  );
+}
+
+function connectionsSection(device, site) {
+  const nameOf = (id) => site.devices.find((d) => d.id === id)?.name || '(missing device)';
+  const portName = (deviceId, portId) => {
+    const other = site.devices.find((d) => d.id === deviceId);
+    return (other && expandPorts(other).find((p) => p.id === portId)?.name) || '';
+  };
+  return section('Connections', table(
+    [['Port', (c) => c.herePort], ['To', (c) => c.there], ['Far port', (c) => c.therePort], ['Label', (c) => c.label], ['Type', (c) => c.type], ['Length', (c) => c.length]],
+    cablesOf(site, device.id).map((c) => {
+      const [here, there] = c.a.device === device.id ? [c.a, c.b] : [c.b, c.a];
+      return { ...c, herePort: portName(here.device, here.port), there: nameOf(there.device), therePort: portName(there.device, there.port) };
+    })
+  ));
+}
+
 // ---- device --------------------------------------------------------------
 
 function deviceForm(device, site, config, actions) {
   const { change, warn } = actions;
   const rack = site.racks.find((r) => r.id === device.rack);
   const racked = Boolean(rack) && isRacked(device);
+  const template = site.templates.find((t) => t.id === device.template);
   // Edit the live copy of this device inside a change.
   const edit = (fn) => change((draft) => fn(draft.devices.find((d) => d.id === device.id), draft));
   const set = (key) => (value) => edit((d) => setOrDelete(d, key, value));
@@ -177,58 +434,125 @@ function deviceForm(device, site, config, actions) {
     edit((d, draft) => placeDevice(draft, config, d.id, rackId, u, height)) ||
     reject(`${device.name} does not fit there.`);
 
-  return h(
-    'form',
-    { class: 'form', onsubmit: (e) => e.preventDefault() },
-    row('Name', textInput('name', device.name, (v) => (v ? set('name')(v) : reject('A device needs a name.')))),
-    row('Kind', select('kind', device.kind || 'other', config.kinds.map((k) => [k.id, k.label]), set('kind'))),
-    row('Role', textInput('role', device.role, set('role'), { placeholder: 'What it is for' })),
-    row('Status', select('status', device.status, [['', '—'], ...config.statuses.map((x) => [x.id, x.label])], set('status'))),
-    row('Alert', textInput('alert', device.alert?.text, (text) =>
-      edit((d) => setOrDelete(d, 'alert', text ? { text, severity: d.alert?.severity || 'warning' } : null)),
-      { placeholder: 'Shown on the device' })),
-    device.alert?.text
-      ? row('Severity', select('severity', device.alert.severity || 'warning',
-          Object.keys(config.severities).map((x) => [x, x[0].toUpperCase() + x.slice(1)]),
-          (severity) => edit((d) => { d.alert = { ...d.alert, severity }; })))
-      : null,
-    row('Rack', select('rack', racked ? rack.id : '', [['', 'Unracked'], ...site.racks.map((r) => [r.id, r.name])], (rackId) => {
-      if (!rackId) return edit((d, draft) => unrackDevice(draft, d.id));
-      const target = site.racks.find((r) => r.id === rackId);
-      const size = { height: deviceHeight(device), face: deviceFace(device), ignoreId: device.id };
-      const u = firstFit(site, config, target, size);
-      if (u == null) return reject(`Rack ${target.name} has no free space for ${device.name}.`);
-      move(rackId, u);
-    })),
-    racked
-      ? row('Position (U)', numberInput('u', device.u, (u) =>
-          isWhole(u) ? move(rack.id, u) : reject('Position must be a whole number.'),
-          { max: rackHeight(rack, config) }))
-      : null,
-    row('Height (U)', numberInput('height', deviceHeight(device), (height) => {
-      if (!isWhole(height)) return reject('Height must be a whole number of at least 1.');
-      if (racked) return move(rack.id, device.u, height);
-      edit((d) => setOrDelete(d, 'height', height === 1 ? null : height));
-    })),
-    row('Depth', select('face', deviceFace(device), [['full', 'Full depth'], ['front', 'Front half'], ['rear', 'Rear half']], (face) =>
-      edit((d, draft) => {
-        setOrDelete(d, 'face', face === 'full' ? null : face);
-        // Going back to full depth may collide with a device on the other face.
-        if (isRacked(d) && !placeDevice(draft, config, d.id, d.rack, d.u)) return false;
-      }) || reject(`${device.name} cannot be full depth here; the other side is occupied.`))),
-    row('Notes', h('textarea', { name: 'notes', rows: 3, text: device.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
+  return [
     h(
-      'div',
-      { class: 'form-actions' },
-      h('button', { type: 'button', text: 'Duplicate', onclick: () => {
-        let copy;
-        change((draft) => { copy = duplicateDevice(draft, device.id); });
-        if (copy) actions.select({ type: 'device', id: copy.id });
-      } }),
-      racked ? h('button', { type: 'button', text: 'Unrack', onclick: () => edit((d, draft) => unrackDevice(draft, d.id)) }) : null,
-      h('button', { type: 'button', class: 'danger', text: 'Delete', onclick: () => actions.deleteDevice(device.id) })
-    )
-  );
+      'form',
+      { class: 'form', onsubmit: (e) => e.preventDefault() },
+      row('Name', textInput('name', device.name, (v) => (v ? set('name')(v) : reject('A device needs a name.')))),
+      row('Kind', select('kind', device.kind || 'other', config.kinds.map((k) => [k.id, k.label]), set('kind'))),
+      row('Role', textInput('role', device.role, set('role'), { placeholder: 'What it is for' })),
+      row('Status', select('status', device.status, [['', '—'], ...config.statuses.map((x) => [x.id, x.label])], set('status'))),
+      row('Alert', textInput('alert', device.alert?.text, (text) =>
+        edit((d) => setOrDelete(d, 'alert', text ? { text, severity: d.alert?.severity || 'warning' } : null)),
+        { placeholder: 'Shown on the device' })),
+      device.alert?.text
+        ? row('Severity', select('severity', device.alert.severity || 'warning',
+            Object.keys(config.severities).map((x) => [x, x[0].toUpperCase() + x.slice(1)]),
+            (severity) => edit((d) => { d.alert = { ...d.alert, severity }; })))
+        : null,
+      row('Rack', select('rack', racked ? rack.id : '', [['', 'Unracked'], ...site.racks.map((r) => [r.id, r.name])], (rackId) => {
+        if (!rackId) return edit((d, draft) => unrackDevice(draft, d.id));
+        const target = site.racks.find((r) => r.id === rackId);
+        const size = { height: deviceHeight(device), face: deviceFace(device), ignoreId: device.id };
+        const u = firstFit(site, config, target, size);
+        if (u == null) return reject(`Rack ${target.name} has no free space for ${device.name}.`);
+        move(rackId, u);
+      })),
+      racked
+        ? row('Position (U)', numberInput('u', device.u, (u) =>
+            isWhole(u) ? move(rack.id, u) : reject('Position must be a whole number.'),
+            { max: rackHeight(rack, config) }))
+        : null,
+      row('Height (U)', numberInput('height', deviceHeight(device), (height) => {
+        if (!isWhole(height)) return reject('Height must be a whole number of at least 1.');
+        if (racked) return move(rack.id, device.u, height);
+        edit((d) => setOrDelete(d, 'height', height === 1 ? null : height));
+      })),
+      row('Depth', select('face', deviceFace(device), [['full', 'Full depth'], ['front', 'Front half'], ['rear', 'Rear half']], (face) =>
+        edit((d, draft) => {
+          setOrDelete(d, 'face', face === 'full' ? null : face);
+          // Going back to full depth may collide with a device on the other face.
+          if (isRacked(d) && !placeDevice(draft, config, d.id, d.rack, d.u)) return false;
+        }) || reject(`${device.name} cannot be full depth here; the other side is occupied.`))),
+      row('Notes', h('textarea', { name: 'notes', rows: 3, text: device.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
+      template ? h('p', { class: 'hint', text: `Made from template “${template.name}”.` }) : null,
+      h(
+        'div',
+        { class: 'form-actions' },
+        h('button', { type: 'button', text: 'Duplicate', onclick: () => {
+          let copy;
+          change((draft) => { copy = duplicateDevice(draft, device.id); });
+          if (copy) actions.select({ type: 'device', id: copy.id });
+        } }),
+        h('button', { type: 'button', text: 'Save as template', title: 'Reuse this model for new devices', onclick: () => {
+          let made;
+          change((draft) => { made = saveAsTemplate(draft, device.id); });
+          if (made) actions.select({ type: 'template', id: made.id });
+        } }),
+        racked ? h('button', { type: 'button', text: 'Unrack', onclick: () => edit((d, draft) => unrackDevice(draft, d.id)) }) : null,
+        h('button', { type: 'button', class: 'danger', text: 'Delete', onclick: () => actions.deleteDevice(device.id) })
+      )
+    ),
+    h(
+      'form',
+      { class: 'form', onsubmit: (e) => e.preventDefault() },
+      assetSection(device, edit, false),
+      hardwareSection(device, edit, config, false),
+      portsSection(device, edit, { site, config, actions, isTemplate: false })
+    ),
+    connectionsSection(device, site),
+  ];
+}
+
+// ---- template ------------------------------------------------------------
+
+function templateForm(template, site, config, actions) {
+  const { change, warn } = actions;
+  const edit = (fn) => change((draft) => fn(draft.templates.find((t) => t.id === template.id), draft));
+  const set = (key) => (value) => edit((t) => setOrDelete(t, key, value));
+  const reject = (message) => {
+    warn(message);
+    actions.refresh();
+  };
+  const linked = site.devices.filter((d) => d.template === template.id);
+
+  return [
+    h(
+      'form',
+      { class: 'form', onsubmit: (e) => e.preventDefault() },
+      row('Name', textInput('template-name', template.name, (v) => (v ? set('name')(v) : reject('A template needs a name.')))),
+      row('Kind', select('template-kind', template.kind || 'other', config.kinds.map((k) => [k.id, k.label]), set('kind'))),
+      row('Height (U)', numberInput('template-height', deviceHeight(template), (height) =>
+        isWhole(height) ? edit((t) => setOrDelete(t, 'height', height === 1 ? null : height)) : reject('Height must be a whole number of at least 1.'))),
+      h('p', { class: 'hint', text: `${linked.length} device${linked.length === 1 ? ' was' : 's were'} made from this template. Editing the template does not change them until you apply it.` }),
+      h(
+        'div',
+        { class: 'form-actions' },
+        h('button', { type: 'button', text: `Apply to ${linked.length} device${linked.length === 1 ? '' : 's'}`, disabled: linked.length === 0, onclick: async () => {
+          const ok = await confirmAction(
+            `Apply “${template.name}” to its devices?`,
+            'Kind, height, model, hardware and port groups on these devices will be replaced by the template’s. Names, serials, addresses and notes are kept.',
+            'Apply', linked.slice(0, 12).map((d) => d.name).concat(linked.length > 12 ? [`…and ${linked.length - 12} more`] : []));
+          if (!ok) return;
+          let result;
+          change((draft) => { result = applyTemplate(draft, config, template.id); });
+          if (result.heightSkipped.length) warn(`Height was not changed where the device would no longer fit: ${result.heightSkipped.join(', ')}.`);
+        } }),
+        h('button', { type: 'button', class: 'danger', text: 'Delete template', onclick: async () => {
+          const ok = linked.length === 0 || await confirmAction(
+            `Delete template “${template.name}”?`, `The ${linked.length} device${linked.length === 1 ? '' : 's'} made from it will be kept unchanged.`, 'Delete template');
+          if (ok) change((draft) => removeTemplate(draft, template.id));
+        } })
+      )
+    ),
+    h(
+      'form',
+      { class: 'form', onsubmit: (e) => e.preventDefault() },
+      assetSection(template, edit, true),
+      hardwareSection(template, edit, config, true),
+      portsSection(template, edit, { site, config, actions, isTemplate: true })
+    ),
+  ];
 }
 
 // ---- rack ----------------------------------------------------------------
@@ -275,10 +599,18 @@ function rackForm(rack, site, config, actions) {
  *          actions: object}} ctx
  */
 export function renderInspector(container, { site, config, selected, editable, actions }) {
-  const device = selected?.type === 'device' && site.devices.find((d) => d.id === selected.id);
-  const rack = selected?.type === 'rack' && site.racks.find((r) => r.id === selected.id);
-  container.hidden = !device && !rack;
+  const pick = (type, list) => selected?.type === type && list.find((x) => x.id === selected.id);
+  const device = pick('device', site.devices);
+  const rack = pick('rack', site.racks);
+  const template = pick('template', site.templates);
+  container.hidden = !device && !rack && !template;
   if (container.hidden) return container.replaceChildren();
+
+  const key = `${selected.type}:${selected.id}`;
+  if (key !== userOpenFor) {
+    userOpen.clear();
+    userOpenFor = key;
+  }
 
   const close = h('button', { class: 'icon-button close', type: 'button', 'aria-label': 'Close details', onclick: () => actions.select(null), text: '×' });
   let body;
@@ -287,8 +619,15 @@ export function renderInspector(container, { site, config, selected, editable, a
     body = [
       h('h2', { class: 'inspector-title', text: device.name }),
       h('p', { class: 'inspector-subtitle', text: positionText(device, rackOfDevice) }),
-      editable ? deviceForm(device, site, config, actions) : summarySections(device, site, config),
-      detailSections(device, site),
+      editable
+        ? deviceForm(device, site, config, actions)
+        : [summarySections(device, site, config), detailSections(device, site)],
+    ];
+  } else if (template) {
+    body = [
+      h('h2', { class: 'inspector-title', text: template.name }),
+      h('p', { class: 'inspector-subtitle', text: 'Template' }),
+      editable ? templateForm(template, site, config, actions) : null,
     ];
   } else {
     const used = site.devices.filter((d) => d.rack === rack.id && isRacked(d)).reduce((n, d) => n + deviceHeight(d), 0);
@@ -301,4 +640,9 @@ export function renderInspector(container, { site, config, selected, editable, a
     ];
   }
   container.replaceChildren(close, ...body.flat(Infinity).filter(Boolean));
+
+  if (pendingFocus) {
+    container.querySelector(`[name="${CSS.escape(pendingFocus)}"]`)?.focus();
+    pendingFocus = null;
+  }
 }

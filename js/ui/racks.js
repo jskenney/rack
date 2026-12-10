@@ -47,7 +47,8 @@ function statusMarker(status, cx, cy) {
   }
 }
 
-function drawDevice(device, y, { config, selected, onSelect, editable }) {
+function drawDevice(device, y, { config, selected, onSelect, editable, matchIds }) {
+  const dim = matchIds && !matchIds.has(device.id);
   const height = deviceHeight(device) * U;
   const kind = kindOf(config, device);
   const status = statusOf(config, device);
@@ -80,7 +81,7 @@ function drawDevice(device, y, { config, selected, onSelect, editable }) {
       y,
       width: BAY,
       height,
-      class: `device kind-${kind.id}${selected ? ' selected' : ''}`,
+      class: `device kind-${kind.id}${selected ? ' selected' : ''}${dim ? ' dim' : ''}`,
       tabindex: 0,
       role: 'button',
       'aria-label': tooltip.replaceAll('\n', ', '),
@@ -180,6 +181,7 @@ function drawRack(rack, devices, ctx) {
  * Draw every rack side by side into `container`.
  * @param {{site: object, config: object, zoom: number, selectedId: string|null,
  *          selectedRackId: string|null, editable: boolean,
+ *          matchIds: Set<string>|null,  when set, other devices are dimmed
  *          onSelect: (selection: object|null) => void}} ctx
  */
 export function renderRacks(container, ctx) {

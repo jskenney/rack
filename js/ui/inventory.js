@@ -1,5 +1,5 @@
-// Left panel: the palette of generic devices and the unracked list
-// (DESIGN.md 5.4). Items in both lists can be dragged into a rack.
+// Left panel: the palette of generic devices and templates, and the unracked
+// list (DESIGN.md 5.4). Items in all three lists can be dragged into a rack.
 
 import { kindOf } from '../config.js';
 import { isRacked } from '../model/placement.js';
@@ -10,31 +10,46 @@ const swatch = (config, device) =>
 
 /**
  * @param {{site: object, config: object, selected: object|null, editable: boolean,
- *          generics: {label: string, proto: object}[],
+ *          palette: {label: string, proto: object, templateId?: string}[],
  *          onSelect: (selection: object) => void, onAdd: (proto: object) => void}} ctx
  */
-export function renderInventory(container, { site, config, selected, editable, generics, onSelect, onAdd }) {
+export function renderInventory(container, { site, config, selected, editable, palette, onSelect, onAdd }) {
   const unracked = site.devices.filter((d) => !isRacked(d));
   container.hidden = !editable && unracked.length === 0;
 
-  const palette = editable
+  // The index into `palette` is what a drag carries.
+  const entry = (item, i) =>
+    h(
+      'li',
+      { class: item.templateId ? 'with-action' : '' },
+      h('button', { type: 'button', class: 'chip', 'data-drag-generic': i, onclick: () => onAdd(item.proto) },
+        swatch(config, item.proto), h('span', { class: 'chip-label', text: item.label })),
+      item.templateId
+        ? h('button', {
+            type: 'button',
+            class: `small${selected?.type === 'template' && selected.id === item.templateId ? ' selected' : ''}`,
+            text: 'Edit', 'aria-label': `Edit template ${item.label}`,
+            onclick: () => onSelect({ type: 'template', id: item.templateId }),
+          })
+        : null
+    );
+  const generics = palette.map(entry).filter((_, i) => !palette[i].templateId);
+  const templates = palette.map(entry).filter((_, i) => palette[i].templateId);
+
+  const adding = editable
     ? [
         h('h2', { text: 'Add device' }),
         h('p', { class: 'hint', text: 'Drag into a rack, or click to add as unracked.' }),
-        h(
-          'ul',
-          { class: 'plain-list' },
-          generics.map((g, i) =>
-            h('li', null, h('button', {
-              type: 'button', class: 'chip', 'data-drag-generic': i, onclick: () => onAdd(g.proto),
-            }, swatch(config, g.proto), g.label))
-          )
-        ),
+        h('ul', { class: 'plain-list' }, generics),
+        h('h2', { text: 'Templates' }),
+        templates.length
+          ? h('ul', { class: 'plain-list' }, templates)
+          : h('p', { class: 'hint', text: 'Select a device and choose “Save as template” to reuse its model.' }),
       ]
     : [];
 
   container.replaceChildren(
-    ...palette,
+    ...adding,
     h('h2', { text: `Unracked${unracked.length ? ` (${unracked.length})` : ''}` }),
     unracked.length
       ? h(
@@ -46,7 +61,7 @@ export function renderInventory(container, { site, config, selected, editable, g
               class: `chip${selected?.type === 'device' && selected.id === d.id ? ' selected' : ''}`,
               'data-drag-device': editable ? d.id : null,
               onclick: () => onSelect({ type: 'device', id: d.id }),
-            }, swatch(config, d), d.name))
+            }, swatch(config, d), h('span', { class: 'chip-label', text: d.name })))
           )
         )
       : h('p', { class: 'hint', text: editable ? 'Drag a device here to take it out of its rack without deleting it.' : '' })

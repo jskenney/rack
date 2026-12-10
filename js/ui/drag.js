@@ -13,14 +13,14 @@ const SOURCES = '[data-resize],[data-device],[data-drag-device],[data-drag-gener
  * @param {{
  *   getState: () => object,
  *   canEdit: () => boolean,
- *   generics: {label: string, proto: object}[],
+ *   getPalette: () => {label: string, proto: object}[],
  *   place: (deviceId: string, rackId: string, u: number) => void,
  *   create: (proto: object, rackId: string, u: number) => void,
  *   resize: (deviceId: string, u: number, height: number) => void,
  *   unrack: (deviceId: string) => void,
  * }} options
  */
-export function installDrag({ getState, canEdit, generics, place, create, resize, unrack }) {
+export function installDrag({ getState, canEdit, getPalette, place, create, resize, unrack }) {
   let drag = null;
 
   const rackSvgs = () => [...document.querySelectorAll('svg.rack-svg')];
@@ -35,7 +35,8 @@ export function installDrag({ getState, canEdit, generics, place, create, resize
       return device && { ...base, mode: 'resize', device, face: deviceFace(device) };
     }
     if (source.dataset.dragGeneric != null) {
-      const proto = generics[Number(source.dataset.dragGeneric)].proto;
+      const proto = getPalette()[Number(source.dataset.dragGeneric)]?.proto;
+      if (!proto) return null;
       const height = deviceHeight(proto);
       return {
         ...base, mode: 'move', proto, name: proto.name, height, face: deviceFace(proto),

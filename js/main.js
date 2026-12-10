@@ -6,11 +6,12 @@ import { downloadJson } from './io/export.js';
 import { fetchOptionalJson, readJsonFile } from './io/load.js';
 import { clearWorking, loadWorking, saveWorking } from './io/working.js';
 import {
-  addDevice, addRack, cablesOf, placeDevice, removeDevice, unrackDevice,
+  addDevice, addRack, cablesOf, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
 import { GENERICS } from './model/generics.js';
 import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
 import { emptySite, findIssues, parseSite } from './model/schema.js';
+import { searchDevices } from './model/search.js';
 import { createStore } from './store.js';
 import { ask, confirmAction } from './ui/dialog.js';
 import { h } from './ui/dom.js';
@@ -26,13 +27,28 @@ const el = Object.fromEntries(
   [
     'title', 'site-name', 'source', 'save-state', 'racks', 'empty', 'inspector', 'inventory',
     'messages', 'counts', 'issues', 'issues-count', 'issues-list', 'legend', 'zoom-level',
-    'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new',
+    'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new', 'search',
+    'search-results', 'search-box',
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)])
 );
 
 let store;
 let published = null; // { json, info: {revision, modified} } when site.json exists
 let storageWarned = false;
+let scrollToSelection = false; // bring the selected device into view after the next render
+let lastMatches = [];
+
+/** Built-in generic devices followed by the layout's own templates. */
+const palette = () => [
+  ...GENERICS,
+  ...store.state.site.templates.map((t) => ({ label: t.name, proto: templateProto(t), templateId: t.id })),
+];
+
+function pickResult(id) {
+  scrollToSelection = true;
+  store.select({ type: 'device', id });
+  el.search.blur();
+}
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const canEdit = () => !store.state.config.readOnly;
@@ -262,7 +278,7 @@ const scheduleRender = () => {
 };
 
 function render(state) {
-  const { site, config, selected, zoom, source, dirty } = state;
+  const { site, config, selected, zoom, source, dirty, query } = state;
   const hasLayout = source !== null;
   const editable = !config.readOnly;
 
@@ -288,8 +304,24 @@ function render(state) {
   el.racks.hidden = !hasLayout;
   el.zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
 
+  el.searchBox.hidden = !hasLayout;
+  lastMatches = query.trim() ? searchDevices(site, config, query) : [];
+  const searching = query.trim() !== '';
+  el.searchResults.replaceChildren(
+    ...(searching && lastMatches.length === 0 ? [h('li', { class: 'no-results', text: 'No devices match.' })] : []),
+    ...lastMatches.slice(0, 50).map((d) => {
+      const rack = site.racks.find((r) => r.id === d.rack);
+      const where = rack && isRacked(d) ? `Rack ${rack.name} · U${d.u}` : 'Unracked';
+      return h('li', null, h('button', { type: 'button', onclick: () => pickResult(d.id) },
+        h('strong', { text: d.name }), h('span', { text: [where, d.role].filter(Boolean).join(' · ') })));
+    }),
+    ...(lastMatches.length > 50 ? [h('li', { class: 'no-results', text: `…and ${lastMatches.length - 50} more. Keep typing to narrow it down.` })] : [])
+  );
+  el.searchResults.hidden = !searching;
+
   renderRacks(el.racks, {
     site, config, zoom, editable,
+    matchIds: searching ? new Set(lastMatches.map((d) => d.id)) : null,
     selectedId: selected?.type === 'device' ? selected.id : null,
     selectedRackId: selected?.type === 'rack' ? selected.id : null,
     onSelect: store.select,
@@ -299,7 +331,7 @@ function render(state) {
   }
   renderInspector(el.inspector, { site, config, selected, editable, actions });
   renderInventory(el.inventory, {
-    site, config, selected, generics: GENERICS,
+    site, config, selected, palette: palette(),
     editable: editable && hasLayout,
     onSelect: store.select,
     onAdd: actions.addUnracked,
@@ -321,7 +353,14 @@ function render(state) {
       .map((k) => h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: `background:${k.color}` }), k.label))
   );
 
-  if (focusField) el.inspector.querySelector(`[name="${focusField}"]`)?.focus();
+  if (scrollToSelection) {
+    scrollToSelection = false;
+    const target = selected && el.racks.querySelector(`svg.device[data-device="${CSS.escape(selected.id)}"]`);
+    target?.scrollIntoView({ block: 'center', inline: 'center' });
+  }
+  if (focusField && !el.inspector.contains(document.activeElement)) {
+    el.inspector.querySelector(`[name="${CSS.escape(focusField)}"]`)?.focus();
+  }
   else if (focusDevice) el.racks.querySelector(`svg.device[data-device="${focusDevice}"]`)?.focus();
 }
 
@@ -347,6 +386,15 @@ function wireControls() {
   $('zoom-in').addEventListener('click', () => store.setZoom(store.state.zoom + 0.1));
   $('zoom-out').addEventListener('click', () => store.setZoom(store.state.zoom - 0.1));
   el.racks.addEventListener('click', () => store.select(null));
+  el.search.addEventListener('input', () => store.setQuery(el.search.value));
+  el.search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && lastMatches.length) pickResult(lastMatches[0].id);
+    if (e.key === 'Escape') {
+      el.search.value = '';
+      store.setQuery('');
+      el.search.blur();
+    }
+  });
 
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
@@ -361,6 +409,10 @@ function wireControls() {
       return store.redo();
     }
     if (typing || mod) return;
+    if (e.key === '/') {
+      e.preventDefault();
+      return el.search.focus();
+    }
     if (e.key === 'Escape') return store.select(null);
     if (!canEdit()) return;
     if (e.key.startsWith('Arrow') && nudge(e.key, e.shiftKey)) return e.preventDefault();
@@ -373,7 +425,7 @@ function wireControls() {
   installDrag({
     getState: () => store.state,
     canEdit: () => canEdit() && store.state.source !== null,
-    generics: GENERICS,
+    getPalette: palette,
     place: (id, rackId, u) => {
       store.change((draft) => placeDevice(draft, store.state.config, id, rackId, u));
       store.select({ type: 'device', id });

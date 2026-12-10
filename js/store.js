@@ -20,7 +20,8 @@ export function createStore(config, { persist = () => {} } = {}) {
     source: null, // human-readable origin of the layout, or null when empty
     base: null, // {revision, modified} of the published layout this derives from
     dirty: false, // changes not yet downloaded
-    selected: null, // { type: 'device' | 'rack', id }
+    selected: null, // { type: 'device' | 'rack' | 'template', id }
+    query: '', // search text
     zoom: 1,
     canUndo: false,
     canRedo: false,
@@ -35,7 +36,7 @@ export function createStore(config, { persist = () => {} } = {}) {
   const dropStaleSelection = () => {
     const sel = state.selected;
     if (!sel) return;
-    const list = sel.type === 'rack' ? state.site.racks : state.site.devices;
+    const list = { rack: state.site.racks, template: state.site.templates }[sel.type] || state.site.devices;
     if (!list.some((item) => item.id === sel.id)) state.selected = null;
   };
 
@@ -98,6 +99,10 @@ export function createStore(config, { persist = () => {} } = {}) {
     },
     select(selection) {
       state.selected = selection;
+      notify();
+    },
+    setQuery(query) {
+      state.query = query;
       notify();
     },
     setZoom(zoom) {

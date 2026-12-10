@@ -104,3 +104,91 @@ export function duplicateDevice(site, deviceId) {
   copy.name = `${original.name} copy`;
   return addDevice(site, copy);
 }
+
+// ---- templates (DESIGN.md 4.4) -------------------------------------------
+
+// Fields that describe one physical unit rather than a model.
+const NOT_IN_TEMPLATE = [
+  'id', 'rack', 'u', 'name', 'hostname', 'domain', 'role', 'status', 'alert', 'notes', 'serial',
+  'assetTag', 'trackingNumber', 'owner', 'purchased', 'warrantyEnds', 'ports', 'template', 'tags',
+];
+
+function stripComponentSerials(obj) {
+  if (obj.motherboard) delete obj.motherboard.serial;
+  for (const list of COMPONENT_LISTS) for (const item of obj[list] || []) delete item.serial;
+}
+
+/** Create a template from a device and link the device to it. */
+export function saveAsTemplate(site, deviceId) {
+  const device = find(site.devices, deviceId);
+  if (!device) return null;
+  const template = structuredClone(device);
+  for (const key of NOT_IN_TEMPLATE) delete template[key];
+  stripComponentSerials(template);
+  template.id = newId('t');
+  template.name = [device.manufacturer, device.model].filter(Boolean).join(' ') || device.name;
+  site.templates.push(template);
+  device.template = template.id;
+  return template;
+}
+
+/** What a new device made from this template starts as. */
+export function templateProto(template) {
+  const proto = structuredClone(template);
+  delete proto.id;
+  proto.template = template.id;
+  return proto;
+}
+
+/**
+ * Copy a template's fields onto every device made from it. A height change is
+ * skipped for a device that would no longer fit where it is.
+ * @returns {{updated: number, heightSkipped: string[]}}
+ */
+export function applyTemplate(site, config, templateId) {
+  const template = find(site.templates, templateId);
+  const result = { updated: 0, heightSkipped: [] };
+  if (!template) return result;
+  for (const device of site.devices) {
+    if (device.template !== templateId) continue;
+    result.updated++;
+    for (const [key, value] of Object.entries(template)) {
+      if (key === 'id' || key === 'name') continue;
+      if (key === 'height' && isRacked(device)) {
+        if (!placeDevice(site, config, device.id, device.rack, device.u, value)) {
+          result.heightSkipped.push(device.name);
+        }
+        continue;
+      }
+      device[key] = structuredClone(value);
+    }
+  }
+  return result;
+}
+
+/** Remove a template. Devices made from it are kept as they are. */
+export function removeTemplate(site, templateId) {
+  site.templates = site.templates.filter((t) => t.id !== templateId);
+  for (const device of site.devices) if (device.template === templateId) delete device.template;
+}
+
+// ---- ports ---------------------------------------------------------------
+
+/**
+ * Reasons a port group cannot shrink to `newCount` ports (0 to remove it):
+ * ports that would disappear but have a cable or recorded details.
+ */
+export function portGroupBlockers(site, device, groupId, newCount) {
+  const group = (device.portGroups || []).find((g) => g.id === groupId);
+  if (!group) return [];
+  const reasons = [];
+  for (let i = newCount + 1; i <= (group.count || 0); i++) {
+    const id = `${groupId}:${i}`;
+    const cabled = site.cables.some(
+      (c) => (c.a.device === device.id && c.a.port === id) || (c.b.device === device.id && c.b.port === id)
+    );
+    if (cabled) reasons.push(`port ${i} has a cable`);
+    else if (device.ports?.[id]) reasons.push(`port ${i} has details recorded`);
+  }
+  return reasons;
+}

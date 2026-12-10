@@ -13,6 +13,12 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   unracked list. Click a device or a rack name to edit it.
 - Arrow keys move the selected device one U; Shift + Left/Right moves it to
   the neighbouring rack. Ctrl+Z undoes, Ctrl+Shift+Z redoes.
+- The details panel records as much or as little as you like: asset fields,
+  hardware, firmware, software and ports. Ports can be typed as shorthand,
+  for example `1x1G RJ45 (IPMI), 2x10G RJ45`.
+- **Save as template** on a device adds its model to the left panel for reuse.
+- Press `/` to search by name, serial, IP, model, tag, status or anything else
+  recorded; devices that do not match are dimmed.
 - Changes are kept in your browser automatically. **Download JSON** saves the
   layout as a file.
 - To publish a layout, place the downloaded file next to `index.html` as
@@ -42,6 +48,6 @@ Then open `http://localhost:8000/`. Tests run in the browser at
 
 ## Status
 
-Stages 1 and 2 of the build order: loading, rack view, editing racks and
-devices, drag and drop, undo, autosave and download. Hardware detail editing,
-templates, and cabling follow.
+Stages 1 to 3 of the build order: loading, rack view, editing racks and
+devices, drag and drop, undo, autosave and download, plus asset and hardware
+detail, port groups, templates and search. Cabling follows.

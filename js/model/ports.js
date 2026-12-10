@@ -40,3 +40,37 @@ export function describePortGroups(device) {
     })
     .join(', ');
 }
+
+export const PORT_ROLES = ['data', 'ipmi', 'mgmt', 'console', 'uplink'];
+
+/**
+ * Parse shorthand such as "10x10G RJ45, 2x100G QSFP28, 1 x 1Gb RJ45 (IPMI)".
+ * @returns {{groups: {count: number, speed?: string, connector?: string, role?: string}[], errors: string[]}}
+ */
+export function parsePortShorthand(text, config) {
+  const groups = [];
+  const errors = [];
+  for (const raw of text.split(/[,;\n]+/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    const match = part.match(/^(\d+)\s*[x×*]\s*(.*)$/i);
+    if (!match || Number(match[1]) < 1) {
+      errors.push(`"${part}" should start with a quantity, like "4x10G RJ45".`);
+      continue;
+    }
+    const group = { count: Number(match[1]) };
+    let unknown = null;
+    for (const token of match[2].split(/[\s()]+/).filter(Boolean)) {
+      const speed = token.match(/^(\d+(?:\.\d+)?)(m|g)(?:b|be|bps|bit)?$/i);
+      const connector = config.connectors.find((c) => c.toLowerCase() === token.toLowerCase());
+      const role = PORT_ROLES.find((r) => r === token.toLowerCase());
+      if (speed && !group.speed) group.speed = `${speed[1]}${speed[2].toUpperCase()}`;
+      else if (connector && !group.connector) group.connector = connector;
+      else if (role && !group.role) group.role = role;
+      else unknown ??= token;
+    }
+    if (unknown) errors.push(`"${part}": "${unknown}" is not a known speed, connector or role.`);
+    else groups.push(group);
+  }
+  return { groups, errors };
+}
