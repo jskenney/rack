@@ -13,6 +13,7 @@ import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
   removeCable, setCableEnd, socketChoices,
 } from './model/cables.js';
+import { newId } from './model/ids.js';
 import { GENERICS } from './model/generics.js';
 import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
 import { emptySite, findIssues, parseSite } from './model/schema.js';
@@ -285,7 +286,12 @@ function updateCablingBanner() {
     cablingBanner.querySelector('.icon-button').remove();
   }
   const from = cabling.from && endLabel(site, cabling.from);
-  cablingBanner.firstChild.textContent = cabling.kind
+  const fan = cabling.kind?.breakout;
+  cablingBanner.firstChild.textContent = fan
+    ? `Adding a breakout cable (${cabling.kind.label}) — ${from
+      ? `from ${from}: click the device for leg ${(cabling.made || 0) + 1} of ${fan.count}`
+      : `click the device with the ${[cabling.kind.speed, cabling.kind.connector].filter(Boolean).join(' ') || 'trunk'} port`}. Esc when finished.`
+    : cabling.kind
     ? `Adding cables (${cabling.kind.label}) — ${from ? `from ${from}: click the device at the other end` : 'click the first device'}. Esc when finished.`
     : `Connecting ${from} — click the device at the other end.`;
 }
@@ -338,6 +344,7 @@ function drawClick(deviceId) {
   let picked = pickSocket(site, config, device, kind, from);
   // A device that is not a switch gains a port when none is free (growEnd).
   if (picked.error && growsPorts(device)) picked = { end: { device: device.id } };
+  if (kind.breakout) return drawBreakoutClick(device);
   if (picked.error) return warn(picked.error);
   if (!from) {
     store.set({ cabling: { kind, from: picked.end } });
@@ -355,6 +362,43 @@ function drawClick(deviceId) {
   announcePorts();
   const warning = mismatch(store.state.site, config, result.cable);
   if (warning) warn(`Connector mismatch: ${warning}. The cable was added anyway.`);
+}
+
+/**
+ * Click-to-click for a breakout cable: the first click picks the trunk port,
+ * each click after that adds one leg, until every leg is used or Esc.
+ */
+function drawBreakoutClick(device) {
+  const { site, config, cabling } = store.state;
+  const { kind, from } = cabling;
+  const fan = kind.breakout;
+  if (!from) {
+    let picked = pickSocket(site, config, device, kind);
+    if (picked.error && growsPorts(device)) picked = { end: { device: device.id } };
+    if (picked.error) return warn(picked.error);
+    store.set({ cabling: { kind, from: picked.end, breakoutId: newId('bo'), made: 0 } });
+    return updateCablingBanner();
+  }
+  const legKind = { speed: fan.speed, connector: fan.connector };
+  let picked = pickSocket(site, config, device, legKind, from);
+  if (picked.error && growsPorts(device)) picked = { end: { device: device.id } };
+  if (picked.error) return warn(picked.error);
+  const made = cabling.made || 0;
+  let result;
+  store.change((draft) => {
+    const trunk = grow(draft, from, picked.end, kind);
+    result = addCable(draft, trunk, grow(draft, picked.end, trunk, legKind), {
+      type: kind.type, color: kind.color, breakout: { id: cabling.breakoutId, lane: made + 1, of: fan.count },
+    });
+    return !result.error;
+  });
+  if (result.error) return warn(result.error);
+  const done = made + 1 >= fan.count;
+  // The trunk may have gained its port with the first leg; later legs use that port.
+  store.set({ cabling: done ? { kind, from: null } : { ...cabling, from: result.cable.a, made: made + 1 } });
+  updateCablingBanner();
+  announcePorts();
+  if (done) showMessage(`Breakout cable complete: ${fan.count} legs from ${endLabel(store.state.site, result.cable.a)}.`, 'info', { timeout: 5000 });
 }
 
 async function finishCabling(targetId) {

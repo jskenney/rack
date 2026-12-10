@@ -51,6 +51,10 @@ export const DEFAULTS = Object.freeze({
     { label: '10Gb SFP+', speed: '10G', connector: 'SFP+', type: 'DAC', color: 'orange' },
     { label: '25Gb SFP28', speed: '25G', connector: 'SFP28', type: 'DAC', color: 'purple' },
     { label: '100Gb QSFP28', speed: '100G', connector: 'QSFP28', type: 'DAC', color: 'red' },
+    {
+      label: '100Gb → 4×25Gb breakout', speed: '100G', connector: 'QSFP28', type: 'DAC', color: 'purple',
+      breakout: { count: 4, speed: '25G', connector: 'SFP28' },
+    },
     { label: 'Other cable' },
   ],
   cableColors: ['blue', 'red', 'green', 'yellow', 'orange', 'purple', 'black', 'white', 'grey'],
@@ -88,6 +92,11 @@ export function mergeConfig(overrides) {
   if (usable.length !== config.cableKinds.length) {
     warnings.push('config.json: entries in "cableKinds" without a "label" were ignored.');
     config.cableKinds = usable;
+  }
+  const fans = (k) => !k.breakout || (Number.isInteger(k.breakout.count) && k.breakout.count > 1 && k.breakout.count <= 16);
+  if (!config.cableKinds.every(fans)) {
+    warnings.push('config.json: a "breakout" in "cableKinds" needs a whole "count" from 2 to 16; those entries were ignored.');
+    config.cableKinds = config.cableKinds.filter(fans);
   }
   if (!['bottom-up', 'top-down'].includes(config.uNumbering)) {
     warnings.push('config.json: "uNumbering" must be "bottom-up" or "top-down".');

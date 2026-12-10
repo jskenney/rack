@@ -7,7 +7,7 @@ import { h } from './dom.js';
 
 const COLUMNS = [
   ['label', 'Label'], ['aDevice', 'From'], ['aPort', 'Port'], ['bDevice', 'To'], ['bPort', 'Port'],
-  ['run', 'Full run'], ['type', 'Type'], ['color', 'Colour'], ['length', 'Length'], ['notes', 'Notes'],
+  ['run', 'Full run'], ['type', 'Type'], ['breakout', 'Breakout'], ['color', 'Colour'], ['length', 'Length'], ['notes', 'Notes'],
 ];
 
 let sort = { key: 'aDevice', dir: 1 };
@@ -31,6 +31,7 @@ export function cableRows(site, config) {
     color: cable.color || '',
     length: cable.length || '',
     notes: cable.notes || '',
+    breakout: cable.breakout ? `Leg ${cable.breakout.lane} of ${cable.breakout.of}` : '',
     warning: mismatch(site, config, cable),
     labelA: cable.labelA || '',
     labelB: cable.labelB || '',
@@ -41,9 +42,9 @@ export function cableRows(site, config) {
 
 export function scheduleCsv(site, config) {
   return [
-    ['Label', 'From', 'From port', 'Label at from', 'To', 'To port', 'Label at to', 'Full run', 'Type', 'Colour', 'Length', 'Notes'],
+    ['Label', 'From', 'From port', 'Label at from', 'To', 'To port', 'Label at to', 'Full run', 'Type', 'Breakout', 'Colour', 'Length', 'Notes'],
     ...cableRows(site, config).map((r) => [
-      r.label, r.aDevice, r.aPort, r.labelA, r.bDevice, r.bPort, r.labelB, r.run, r.type, r.color, r.length, r.notes,
+      r.label, r.aDevice, r.aPort, r.labelA, r.bDevice, r.bPort, r.labelB, r.run, r.type, r.breakout, r.color, r.length, r.notes,
     ]),
   ];
 }

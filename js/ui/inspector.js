@@ -8,7 +8,7 @@ import {
   portGroupBlockers, removeRack, removeTemplate, saveAsTemplate, setOrDelete, unrackDevice,
 } from '../model/edit.js';
 import {
-  cableAt, endFromKey, endKey, endLabel, mismatch, portOf, removeCable, setCableEnd, socketChoices,
+  breakoutLegs, cableAt, endFromKey, endKey, endLabel, mismatch, portOf, removeBreakout, removeCable, setCableEnd, socketChoices,
 } from '../model/cables.js';
 import { newId } from '../model/ids.js';
 import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
@@ -531,6 +531,7 @@ function cableForm(cable, site, config, actions) {
   const edit = (fn) => change((draft) => fn(draft.cables.find((c) => c.id === cable.id), draft));
   const set = (key) => (value) => edit((c) => setOrDelete(c, key, value));
   const warning = mismatch(site, config, cable);
+  const legs = breakoutLegs(site, cable);
 
   const endRow = (which, title) => {
     const end = cable[which];
@@ -564,8 +565,17 @@ function cableForm(cable, site, config, actions) {
     'form',
     { class: 'form', onsubmit: (e) => e.preventDefault() },
     warning ? h('p', { class: 'alert', style: `border-color:${config.severities.warning}`, text: `Connector mismatch: ${warning}.` }) : null,
-    endRow('a', 'From'),
-    endRow('b', 'To'),
+    legs.length ? h('p', { class: 'hint', text: `Leg ${cable.breakout.lane} of a ${cable.breakout.of}-way breakout cable. All legs share the trunk port; changing it moves every leg.` }) : null,
+    endRow('a', legs.length ? 'Trunk' : 'From'),
+    endRow('b', legs.length ? 'Leg to' : 'To'),
+    legs.length > 1
+      ? h('div', { class: 'form-row' }, h('span', { text: 'Other legs' }),
+        h('ul', { class: 'plain-list bay-list' }, legs.filter((c) => c.id !== cable.id).map((c) =>
+          h('li', {}, h('button', {
+            type: 'button', class: 'small link', text: `${c.breakout.lane}: ${endLabel(site, c.b)}`,
+            onclick: () => actions.select({ type: 'cable', id: c.id }),
+          })))))
+      : null,
     row('Label', textInput('cable-label', cable.label, set('label'))),
     row('Type', select('cable-type', cable.type, [['', '—'], ...config.cableTypes.map((x) => [x, x])], set('type'))),
     h('div', { class: 'form-row' }, h('span', { text: 'Colour' }), colourPicker(cable, config, set('color'))),
@@ -574,7 +584,10 @@ function cableForm(cable, site, config, actions) {
     row('Label at to', textInput('cable-labelB', cable.labelB, set('labelB'))),
     row('Notes', h('textarea', { name: 'cable-notes', rows: 2, text: cable.notes ?? '', onchange: (e) => set('notes')(e.target.value.trim()) })),
     h('div', { class: 'form-actions' },
-      h('button', { type: 'button', class: 'danger', text: 'Delete cable', onclick: () => change((draft) => removeCable(draft, cable.id)) }))
+      legs.length > 1
+        ? h('button', { type: 'button', class: 'danger', text: `Delete all ${legs.length} legs`, onclick: () => change((draft) => removeBreakout(draft, cable)) })
+        : null,
+      h('button', { type: 'button', class: 'danger', text: legs.length ? 'Delete this leg' : 'Delete cable', onclick: () => change((draft) => removeCable(draft, cable.id)) }))
   );
 }
 
@@ -584,6 +597,7 @@ function cableSummary(cable, site, config) {
     warning ? h('p', { class: 'alert', style: `border-color:${config.severities.warning}`, text: `Connector mismatch: ${warning}.` }) : null,
     fields([
       ['From', endLabel(site, cable.a)], ['To', endLabel(site, cable.b)], ['Label', cable.label],
+      ['Breakout', cable.breakout && `Leg ${cable.breakout.lane} of ${cable.breakout.of}`],
       ['Type', cable.type], ['Colour', cable.color], ['Length', cable.length],
       ['Label at from', cable.labelA], ['Label at to', cable.labelB],
     ]),

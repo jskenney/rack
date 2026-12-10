@@ -1,7 +1,7 @@
 import { mergeConfig } from '../js/config.js';
 import { toCsv } from '../js/io/export.js';
 import {
-  addCable, cableAt, growEnd, growsPorts, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, removeCable,
+  addCable, breakoutLegs, cableAt, cablesAt, growEnd, growsPorts, connectorsCompatible, nextLane, removeBreakout, endFromKey, endKey, endLabel, mismatch, removeCable,
   neighbours, pickSocket, setCableEnd, socketChoices,
 } from '../js/model/cables.js';
 import { removeDevice } from '../js/model/edit.js';
@@ -199,4 +199,41 @@ test('ports: a device that is not a switch gains a port when cabled without one'
   equal(growEnd(s, end('srv', 'g:1'), first), { device: 'srv', port: 'g:1' }, 'a chosen port is kept');
   const srv = s.devices.find((d) => d.id === 'srv');
   equal([growEnd(s, end('srv'), end('bare')).port, srv.portGroups[0].count], ['g:3', 3], 'unknown kind still adds a port');
+});
+
+test('a breakout cable fans one trunk port out to several legs', () => {
+  const s = parseSite({
+    devices: [
+      { id: 'core', name: 'core', kind: 'switch', portGroups: [{ id: 'q', count: 2, speed: '100G', connector: 'QSFP28' }] },
+      { id: 'a', name: 'a', kind: 'server', portGroups: [{ id: 'p', count: 2, speed: '25G', connector: 'SFP28' }] },
+      { id: 'b', name: 'b', kind: 'server', portGroups: [{ id: 'p', count: 1, speed: '25G', connector: 'SFP28' }] },
+    ],
+  }).site;
+  const trunk = { device: 'core', port: 'q:1' };
+  const bo = (lane) => ({ breakout: { id: 'bo1', lane, of: 3 } });
+  const one = addCable(s, trunk, { device: 'a', port: 'p:1' }, bo(1)).cable;
+  const two = addCable(s, trunk, { device: 'a', port: 'p:2' }, bo(2)).cable;
+  assert(one && two, 'legs share the trunk port');
+  equal(breakoutLegs(s, two).map((c) => c.breakout.lane), [1, 2]);
+  equal(nextLane(s, one.breakout), 3);
+  assert(addCable(s, trunk, { device: 'b', port: 'p:1' }).error, 'an ordinary cable cannot use the trunk port');
+  assert(addCable(s, trunk, { device: 'a', port: 'p:1' }, bo(3)).error, 'a leg cannot use a port that is taken');
+  assert(addCable(s, { device: 'core', port: 'q:2' }, { device: 'b', port: 'p:1' }, bo(3)).error, 'every leg starts at the trunk');
+  const three = addCable(s, trunk, { device: 'b', port: 'p:1' }, bo(3)).cable;
+  assert(three, 'third leg');
+  assert(addCable(s, trunk, { device: 'b' }, bo(4)).error, 'no more legs than the cable has');
+  equal(mismatch(s, config, one), null, 'QSFP28 to SFP28 is what a breakout is for');
+  equal(findIssues(s, config).filter((i) => i.cable), [], 'sharing the trunk is not reported');
+  equal(cablesAt(s, trunk).length, 3);
+
+  equal(setCableEnd(s, two.id, 'a', { device: 'core', port: 'q:2' }), null, 'moving the trunk');
+  equal(s.cables.map((c) => c.a.port), ['q:2', 'q:2', 'q:2'], 'moves every leg');
+  equal(cableAt(s, trunk), null, 'and frees the old port');
+  equal(setCableEnd(s, three.id, 'b', { device: 'b' }), null, 'a leg end moves by itself');
+  equal(s.cables.map((c) => c.b.device), ['a', 'a', 'b']);
+
+  removeCable(s, one.id);
+  equal([s.cables.length, nextLane(s, two.breakout)], [2, 1], 'a removed leg frees its lane');
+  removeBreakout(s, two);
+  equal(s.cables.length, 0, 'the whole breakout can be removed');
 });

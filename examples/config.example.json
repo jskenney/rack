@@ -202,6 +202,18 @@
       "color": "red"
     },
     {
+      "label": "100Gb → 4×25Gb breakout",
+      "speed": "100G",
+      "connector": "QSFP28",
+      "type": "DAC",
+      "color": "purple",
+      "breakout": {
+        "count": 4,
+        "speed": "25G",
+        "connector": "SFP28"
+      }
+    },
+    {
       "label": "Other cable"
     }
   ],

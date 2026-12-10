@@ -7,7 +7,7 @@
 
 import { kindOf } from '../config.js';
 import {
-  cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket,
+  breakoutLegs, cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket,
 } from '../model/cables.js';
 import { locationText } from '../model/chassis.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
@@ -418,8 +418,9 @@ export function renderExplorer(container, ctx) {
   const picked = selected?.type === 'cable' && site.cables.find((c) => c.id === selected.id);
   const litCables = new Set();
   const lit = new Set();
-  if (picked) {
-    for (const segment of traceCable(site, picked)) {
+  // Every leg of a breakout lights up with the one that was picked.
+  for (const leg of picked ? (picked.breakout ? breakoutLegs(site, picked) : [picked]) : []) {
+    for (const segment of traceCable(site, leg)) {
       litCables.add(segment.cable.id);
       for (const end of [segment.from, segment.to]) lit.add(`${end.device}|${endKey(end)}`);
     }

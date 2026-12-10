@@ -18,14 +18,39 @@ export function sameSocket(site, x, y) {
   return !isPassThrough(find(site.devices, x.device)) || sideOf(x) === sideOf(y);
 }
 
-/** The cable plugged into this socket, if any. */
-export function cableAt(site, end, ignoreId) {
+/**
+ * Breakout cables (DESIGN.md 4.10). One plug (the trunk) fans out into
+ * several legs, e.g. 100G QSFP28 to 4 x 25G SFP28. Each leg is an ordinary
+ * cable record carrying `breakout: {id, lane, of}`; every leg's `a` end is
+ * the shared trunk socket, and its `b` end is where that leg goes.
+ */
+export const breakoutLegs = (site, cable) =>
+  cable?.breakout
+    ? site.cables.filter((c) => c.breakout?.id === cable.breakout.id).sort((x, y) => (x.breakout.lane || 0) - (y.breakout.lane || 0))
+    : [];
+
+/**
+ * The cable plugged into this socket, if any. `ignore` is a cable (or its
+ * id) that does not count; nor do the other legs of its breakout where they
+ * share its trunk socket.
+ */
+export function cableAt(site, end, ignore) {
   if (!end.port) return null;
+  const skip = typeof ignore === 'string' ? find(site.cables, ignore) || { id: ignore } : ignore;
   return (
-    site.cables.find(
-      (c) => c.id !== ignoreId && (sameSocket(site, c.a, end) || sameSocket(site, c.b, end))
-    ) || null
+    site.cables.find((c) => {
+      if (skip && c.id === skip.id) return false;
+      const onTrunk = sameSocket(site, c.a, end);
+      if (!onTrunk && !sameSocket(site, c.b, end)) return false;
+      return !(onTrunk && skip?.breakout && c.breakout?.id === skip.breakout.id);
+    }) || null
   );
+}
+
+/** Every cable plugged into this socket: more than one only for a breakout trunk. */
+export function cablesAt(site, end) {
+  if (!end.port) return [];
+  return site.cables.filter((c) => sameSocket(site, c.a, end) || sameSocket(site, c.b, end));
 }
 
 export function portOf(site, end) {
@@ -51,6 +76,7 @@ export function connectorsCompatible(config, a, b) {
 
 /** A warning if the two ends have connectors that do not normally mate, else null. */
 export function mismatch(site, config, cable) {
+  if (cable.breakout) return null; // the two ends of a breakout differ by design
   const a = portOf(site, cable.a);
   const b = portOf(site, cable.b);
   if (!a || !b || connectorsCompatible(config, a.connector, b.connector)) return null;
@@ -65,13 +91,13 @@ function cleanEnd(site, end) {
 }
 
 /** Why this pair of ends cannot be cabled, or null if it can. */
-export function cableProblem(site, a, b, ignoreId) {
+export function cableProblem(site, a, b, ignore) {
   if (!find(site.devices, a.device) || !find(site.devices, b.device)) return 'Both ends need a device.';
   if (a.device === b.device && (!a.port || !b.port || sameSocket(site, a, b))) {
     return 'A cable needs two different ends.';
   }
   for (const end of [a, b]) {
-    if (cableAt(site, end, ignoreId)) return `${endLabel(site, end)} already has a cable.`;
+    if (cableAt(site, end, ignore)) return `${endLabel(site, end)} already has a cable.`;
   }
   return null;
 }
@@ -79,7 +105,14 @@ export function cableProblem(site, a, b, ignoreId) {
 /** @returns {{cable: object} | {error: string}} */
 export function addCable(site, a, b, props = {}) {
   const ends = [cleanEnd(site, a), cleanEnd(site, b)];
-  const error = cableProblem(site, ends[0], ends[1]);
+  const { breakout } = props;
+  if (breakout) {
+    if (!ends[0].port) return { error: 'A breakout cable needs a port for its trunk end.' };
+    const legs = breakoutLegs(site, { breakout });
+    if (legs.length >= breakout.of) return { error: `That breakout cable already has all ${breakout.of} of its legs.` };
+    if (legs.length && !sameSocket(site, legs[0].a, ends[0])) return { error: 'Every leg of a breakout cable starts at the same port.' };
+  }
+  const error = cableProblem(site, ends[0], ends[1], breakout ? { breakout } : undefined);
   if (error) return { error };
   const cable = { id: newId('c'), a: ends[0], b: ends[1] };
   for (const [key, value] of Object.entries(props)) if (value != null && value !== '') cable[key] = value;
@@ -92,15 +125,32 @@ export function setCableEnd(site, cableId, which, end) {
   const cable = find(site.cables, cableId);
   if (!cable) return 'That cable no longer exists.';
   const next = cleanEnd(site, end);
-  const other = which === 'a' ? cable.b : cable.a;
-  const error = cableProblem(site, next, other, cable.id);
-  if (error) return error;
-  cable[which] = next;
+  // The trunk end of a breakout is one plug: moving it moves every leg.
+  const moved = cable.breakout && which === 'a' ? breakoutLegs(site, cable) : [cable];
+  if (moved.length > 1 && !next.port) return 'A breakout cable needs a port for its trunk end.';
+  for (const leg of moved) {
+    const error = cableProblem(site, next, which === 'a' ? leg.b : leg.a, leg);
+    if (error) return error;
+  }
+  for (const leg of moved) leg[which] = { ...next };
   return null;
 }
 
 export function removeCable(site, cableId) {
   site.cables = site.cables.filter((c) => c.id !== cableId);
+}
+
+/** Remove every leg of the breakout a cable belongs to. */
+export function removeBreakout(site, cable) {
+  if (!cable?.breakout) return;
+  site.cables = site.cables.filter((c) => c.breakout?.id !== cable.breakout.id);
+}
+
+/** The lowest lane number of a breakout that no leg uses yet. */
+export function nextLane(site, breakout) {
+  const used = new Set(breakoutLegs(site, { breakout }).map((c) => c.breakout.lane));
+  for (let lane = 1; lane <= breakout.of; lane += 1) if (!used.has(lane)) return lane;
+  return null;
 }
 
 /**
