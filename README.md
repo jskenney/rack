@@ -11,6 +11,8 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   example**. Dropping a layout file anywhere on the page also opens it.
 - Drag devices from the left panel into a rack, between racks, or back to the
   unracked list. Click a device or a rack name to edit it.
+- The ☰ button at the top left hides or shows the left panel; the browser
+  remembers the choice.
 - Arrow keys move the selected device one U; Shift + Left/Right moves it to
   the neighbouring rack. Ctrl+Z undoes, Ctrl+Shift+Z redoes.
 - The details panel records as much or as little as you like: asset fields,

@@ -38,7 +38,7 @@ const el = Object.fromEntries(
     'messages', 'counts', 'issues', 'issues-count', 'issues-list', 'legend', 'zoom-level',
     'file-input', 'drop-hint', 'undo', 'redo', 'add-rack', 'download', 'empty-new', 'search',
     'search-results', 'search-box', 'schedule', 'view-racks', 'view-cables', 'view-explorer',
-    'cable-mode', 'views', 'explorer',
+    'cable-mode', 'views', 'explorer', 'toggle-inventory',
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)])
 );
 
@@ -47,6 +47,23 @@ let published = null; // { json, info: {revision, modified} } when the layout to
 let publishedName = 'site.json'; // what that layout is called in messages: site.json, or the ?load= value
 let downloadName = 'site.json';
 let loadedByAddress = false;
+
+const INVENTORY_PREF = 'rack:ui:left-panel-hidden';
+let inventoryHidden = false;
+try {
+  inventoryHidden = localStorage.getItem(INVENTORY_PREF) === '1';
+} catch {
+  // Without storage the panel simply starts shown.
+}
+function toggleInventory() {
+  inventoryHidden = !inventoryHidden;
+  try {
+    localStorage.setItem(INVENTORY_PREF, inventoryHidden ? '1' : '0');
+  } catch {
+    // The choice then lasts until the page is closed.
+  }
+  store.refresh();
+}
 let storageWarned = false;
 let scrollToSelection = false; // bring the selected device into view after the next render
 let lastMatches = [];
@@ -648,6 +665,14 @@ function render(state) {
   });
 
   if (!inRacks) el.inventory.hidden = true; // the other views use the full width
+  // The left panel can be put away to give the racks the full width. The
+  // choice belongs to this browser, not to the layout.
+  el.toggleInventory.hidden = el.inventory.hidden;
+  if (inventoryHidden) el.inventory.hidden = true;
+  const toggleLabel = inventoryHidden ? 'Show the left panel' : 'Hide the left panel';
+  el.toggleInventory.title = toggleLabel;
+  el.toggleInventory.setAttribute('aria-label', toggleLabel);
+  el.toggleInventory.setAttribute('aria-expanded', String(!inventoryHidden));
 
   // Drawn last: the cable lines are positioned from the finished layout, and
   // the side panels above change how wide the canvas is.
@@ -695,6 +720,7 @@ function wireControls() {
   el.emptyNew.addEventListener('click', actions.addRack);
   el.addRack.addEventListener('click', actions.addRack);
   el.undo.addEventListener('click', store.undo);
+  el.toggleInventory.addEventListener('click', toggleInventory);
   el.redo.addEventListener('click', store.redo);
   el.download.addEventListener('click', download);
   el.fileInput.addEventListener('change', () => {
