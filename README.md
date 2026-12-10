@@ -17,9 +17,14 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   hardware, firmware, software and ports. Ports can be typed as shorthand,
   for example `1x1G RJ45 (IPMI), 2x10G RJ45`.
 - **Save as template** on a device adds its model to the left panel for reuse.
-- To cable two devices, select one, open **Connections**, choose a port (or
-  none) and **Connect to…**, then click the device at the other end. Selecting
-  or hovering a device shows its cables; **Show all cables** shows every one.
+- To cable devices, pick a cable under **Add cable** on the left, then click
+  one device after another: each pair of clicks makes a cable on the first
+  free matching port at each end. Esc stops. The cable list is set per site
+  with `cableKinds` in `config.json`.
+- For one cable from a particular port, select a device, open **Connections**,
+  choose the port and **Connect to…**, then click the other device.
+- Selecting or hovering a device shows its cables; **Show all cables** shows
+  every one.
 - Patch-panel ports take one cable on the front and one on the rear; selecting
   any cable in a run highlights the whole run end to end.
 - The **Cables** view lists every cable, sortable and searchable, with a CSV

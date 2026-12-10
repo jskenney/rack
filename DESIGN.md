@@ -105,6 +105,7 @@ Site-wide defaults and vocabulary. Every key is optional.
 | `connectors`        | built-in list      | Port connector types and which may be cabled together |
 | `speeds`            | built-in list      | Port speeds offered in pickers |
 | `cableTypes`        | built-in list      | Cable media offered in pickers |
+| `cableKinds`        | built-in list      | Cables offered in the *Add cable* palette (section 5.6) |
 | `cableColors`       | built-in list      | Named cable colours |
 | `customFields`      | `[]`               | Extra named fields to offer on devices |
 
@@ -484,9 +485,20 @@ sections are: Identity, Placement, Asset, Hardware, Ports, Connections, Notes.
 
 ### 5.6 Cabling
 
-- **Creating:** choose *Connect* on a device or port, then click the target
-  device or port. With ports defined, a picker lists free ports and marks
-  incompatible ones. Without ports, the cable is device-to-device.
+- **Creating, the quick way:** the left panel has an *Add cable* palette —
+  1Gb RJ45, 10Gb RJ45, 10Gb SFP+, 25Gb SFP28, 100Gb QSFP28 and a generic
+  cable by default, set per site with `cableKinds` in `config.json`. Picking
+  one turns on cabling: click a device, click another, and a cable is made;
+  keep clicking pairs until Esc or *Done*. At each end the first free port of
+  the cable's connector and speed is used (then the same connector at another
+  speed, then a connector that mates with it; management ports such as IPMI
+  are only used on an exact match). A device with no ports defined
+  is cabled device-to-device; a device whose ports are all the wrong kind or
+  full is refused with the reason. The cable takes its type and colour from
+  the palette entry, and the port can be changed afterwards on the cable.
+- **Creating, from a chosen port:** choose *Connect to…* on a device, then
+  click the target device. A picker lists free ports and marks incompatible
+  ones, and takes the label, type, colour and length.
 - **Display:** cables are not all drawn at once — across several racks that is
   unreadable. Selecting or hovering a device draws its cables and dims
   everything else; selecting a cable highlights both ends. A *Show all cables*

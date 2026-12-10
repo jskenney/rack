@@ -160,6 +160,46 @@
     "OM4",
     "OS2"
   ],
+  "cableKinds": [
+    {
+      "label": "1Gb RJ45",
+      "speed": "1G",
+      "connector": "RJ45",
+      "type": "Cat6",
+      "color": "blue"
+    },
+    {
+      "label": "10Gb RJ45",
+      "speed": "10G",
+      "connector": "RJ45",
+      "type": "Cat6a",
+      "color": "green"
+    },
+    {
+      "label": "10Gb SFP+",
+      "speed": "10G",
+      "connector": "SFP+",
+      "type": "DAC",
+      "color": "orange"
+    },
+    {
+      "label": "25Gb SFP28",
+      "speed": "25G",
+      "connector": "SFP28",
+      "type": "DAC",
+      "color": "purple"
+    },
+    {
+      "label": "100Gb QSFP28",
+      "speed": "100G",
+      "connector": "QSFP28",
+      "type": "DAC",
+      "color": "red"
+    },
+    {
+      "label": "Other cable"
+    }
+  ],
   "cableColors": [
     "blue",
     "red",

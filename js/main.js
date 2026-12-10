@@ -9,8 +9,8 @@ import {
   addDevice, addRack, cablesOf, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
 import {
-  addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, portOf, removeCable,
-  socketChoices,
+  addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
+  removeCable, socketChoices,
 } from './model/cables.js';
 import { GENERICS } from './model/generics.js';
 import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
@@ -18,7 +18,7 @@ import { emptySite, findIssues, parseSite } from './model/schema.js';
 import { searchDevices } from './model/search.js';
 import { traceCable } from './model/trace.js';
 import { createStore } from './store.js';
-import { drawCables } from './ui/cables.js';
+import { drawCables as drawCableLayer } from './ui/cables.js';
 import { ask, confirmAction, formDialog } from './ui/dialog.js';
 import { h } from './ui/dom.js';
 import { installDrag } from './ui/drag.js';
@@ -224,27 +224,78 @@ async function chooseStartingLayout() {
 }
 
 // ---- cabling -------------------------------------------------------------
+//
+// state.cabling is { kind, from } while a cable is being made. With a `kind`
+// (from the "Add cable" palette) every pair of clicks makes a cable and the
+// mode stays on; without one it is a single cable from a chosen port, finished
+// through a dialog (DESIGN.md 5.6).
 
-function endCabling() {
-  cablingBanner?.remove();
-  cablingBanner = null;
-  if (store.state.cabling) store.set({ cabling: null });
+function updateCablingBanner() {
+  const { cabling, site } = store.state;
+  if (!cabling) {
+    cablingBanner?.remove();
+    cablingBanner = null;
+    return;
+  }
+  if (!cablingBanner) {
+    cablingBanner = showMessage('', 'info', { actions: [{ label: 'Done', run: endCabling }] });
+    cablingBanner.querySelector('.icon-button').remove();
+  }
+  const from = cabling.from && endLabel(site, cabling.from);
+  cablingBanner.firstChild.textContent = cabling.kind
+    ? `Adding cables (${cabling.kind.label}) — ${from ? `from ${from}: click the device at the other end` : 'click the first device'}. Esc when finished.`
+    : `Connecting ${from} — click the device at the other end.`;
 }
 
-/** Begin a cable at `from`; the next device clicked becomes the other end (DESIGN.md 5.6). */
+function endCabling() {
+  if (store.state.cabling) store.set({ cabling: null });
+  updateCablingBanner();
+}
+
+/** Begin one cable at `from`; the next device clicked becomes the other end. */
 function startCabling(from) {
-  endCabling();
-  cablingBanner = showMessage(
-    `Connecting ${endLabel(store.state.site, from)} — click the device at the other end.`,
-    'info',
-    { actions: [{ label: 'Cancel', run: endCabling }] }
-  );
-  cablingBanner.querySelector('.icon-button').remove();
-  store.set({ cabling: from, view: 'racks' });
+  store.set({ cabling: { kind: null, from }, view: 'racks' });
+  updateCablingBanner();
+}
+
+/** Turn on click-to-click cabling with a kind from the palette, or off with null. */
+function drawCables(kind) {
+  if (!kind) return endCabling();
+  store.set({ cabling: { kind, from: null }, view: 'racks', selected: null });
+  updateCablingBanner();
+}
+
+/** One click in click-to-click cabling: the first picks an end, the second makes the cable. */
+function drawClick(deviceId) {
+  const { site, config, cabling } = store.state;
+  const { kind, from } = cabling;
+  const device = site.devices.find((d) => d.id === deviceId);
+  if (!device) return;
+  if (from?.device === deviceId) {
+    store.set({ cabling: { kind, from: null } }); // clicking the same device again lets go of it
+    return updateCablingBanner();
+  }
+  const picked = pickSocket(site, config, device, kind, from);
+  if (picked.error) return warn(picked.error);
+  if (!from) {
+    store.set({ cabling: { kind, from: picked.end } });
+    return updateCablingBanner();
+  }
+  let result;
+  store.change((draft) => {
+    result = addCable(draft, from, picked.end, { type: kind.type, color: kind.color });
+    return !result.error;
+  });
+  if (result.error) return warn(result.error);
+  store.set({ cabling: { kind, from: null } });
+  updateCablingBanner();
+  const warning = mismatch(store.state.site, config, result.cable);
+  if (warning) warn(`Connector mismatch: ${warning}. The cable was added anyway.`);
 }
 
 async function finishCabling(targetId) {
-  const { site, config, cabling: from } = store.state;
+  const { site, config } = store.state;
+  const { from } = store.state.cabling;
   const target = site.devices.find((d) => d.id === targetId);
   if (!target) return;
   const fromPort = portOf(site, from);
@@ -287,7 +338,11 @@ async function finishCabling(targetId) {
 
 /** A click on a device or cable: normally selects it, but completes a cable while cabling. */
 function selectOrConnect(selection) {
-  if (store.state.cabling && selection?.type === 'device') return finishCabling(selection.id);
+  const { cabling } = store.state;
+  if (cabling && selection?.type === 'device') {
+    return cabling.kind ? drawClick(selection.id) : finishCabling(selection.id);
+  }
+  if (cabling?.kind) return; // while adding cables, clicks elsewhere do nothing
   store.select(selection);
 }
 
@@ -312,7 +367,7 @@ function cablesInView(state) {
       focus.add(cable.a.device).add(cable.b.device);
       if (showAllCables) strong.add(cable.id);
     }
-    if (showAllCables || onSelected || cable.a.device === hoverId || cable.b.device === hoverId) ids.add(cable.id);
+    if (showAllCables || state.cabling?.kind || onSelected || cable.a.device === hoverId || cable.b.device === hoverId) ids.add(cable.id);
   }
   return { cables: site.cables.filter((c) => ids.has(c.id)), strong, focus };
 }
@@ -321,7 +376,7 @@ function redrawCables() {
   const state = store.state;
   if (state.view !== 'racks' || state.source === null) return;
   const { cables, strong } = cablesInView(state);
-  drawCables(el.racks, { cables, strong, showLabels: state.zoom >= 1, onSelect: selectOrConnect });
+  drawCableLayer(el.racks, { cables, strong, showLabels: state.zoom >= 1, onSelect: selectOrConnect });
 }
 
 // ---- editing actions -----------------------------------------------------
@@ -424,6 +479,7 @@ function render(state) {
   el.allCablesBox.hidden = !hasLayout || !inRacks || site.cables.length === 0;
   el.allCables.checked = state.showAllCables;
   document.body.classList.toggle('cabling', Boolean(state.cabling));
+  updateCablingBanner();
   el.zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
 
   el.searchBox.hidden = !hasLayout;
@@ -451,6 +507,7 @@ function render(state) {
     selectedId: selected?.type === 'device' ? selected.id : null,
     selectedRackId: selected?.type === 'rack' ? selected.id : null,
     onSelect: selectOrConnect,
+    cablingFromId: state.cabling?.from?.device ?? null,
   });
   if (hasLayout && site.racks.length === 0) {
     el.racks.append(h('p', { class: 'hint no-racks', text: editable ? 'No racks yet. Choose “Add rack” to create one.' : 'This layout has no racks.' }));
@@ -469,6 +526,9 @@ function render(state) {
     site, config, selected, palette: palette(),
     editable: editable && hasLayout,
     onSelect: selectOrConnect,
+    cableKinds: config.cableKinds,
+    activeKind: state.cabling?.kind ?? null,
+    onCable: drawCables,
     onAdd: actions.addUnracked,
   });
 
@@ -520,7 +580,7 @@ function wireControls() {
   });
   $('zoom-in').addEventListener('click', () => store.setZoom(store.state.zoom + 0.1));
   $('zoom-out').addEventListener('click', () => store.setZoom(store.state.zoom - 0.1));
-  el.racks.addEventListener('click', () => store.select(null));
+  el.racks.addEventListener('click', () => store.state.cabling?.kind || store.select(null));
   el.viewRacks.addEventListener('click', () => store.set({ view: 'racks' }));
   el.viewCables.addEventListener('click', () => {
     endCabling();
@@ -562,7 +622,13 @@ function wireControls() {
       e.preventDefault();
       return el.search.focus();
     }
-    if (e.key === 'Escape') return store.state.cabling ? endCabling() : store.select(null);
+    if (e.key === 'Escape') {
+      const { cabling } = store.state;
+      if (!cabling) return store.select(null);
+      if (!cabling.kind || !cabling.from) return endCabling();
+      store.set({ cabling: { kind: cabling.kind, from: null } }); // first Esc lets go of the pending end
+      return updateCablingBanner();
+    }
     if (!canEdit()) return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && store.state.selected?.type === 'cable') {
       e.preventDefault();

@@ -117,6 +117,8 @@ export function socketChoices(site, device, keepId) {
       return {
         end,
         connector: port.connector,
+        speed: port.speed,
+        role: port.role,
         taken: Boolean(cableAt(site, end, keepId)),
         label: `${port.name}${side ? ` ${side}` : ''}${detail ? ` — ${detail}` : ''}`,
       };
@@ -131,3 +133,34 @@ export const endFromKey = (deviceId, key) => {
   const [port, side] = key.split('|');
   return side ? { device: deviceId, port, side } : { device: deviceId, port };
 };
+
+/**
+ * Choose the socket a cable of `kind` ({speed?, connector?, label?}) would use
+ * on a device: the first free port of the right connector and speed, then the
+ * right connector at any speed, then any connector that mates with it. Only
+ * an exact match will use a management port (IPMI, mgmt, console). A device
+ * with no ports defined is cabled at device level.
+ * @returns {{end: object} | {error: string}}
+ */
+export function pickSocket(site, config, device, kind = {}, exclude = null) {
+  const all = socketChoices(site, device);
+  if (!all.length) return { end: { device: device.id } };
+  const free = all.filter((c) => !c.taken && !(exclude && sameSocket(site, c.end, exclude)));
+  const speedOk = (c) => !kind.speed || !c.speed || c.speed === kind.speed;
+  const data = (c) => c.role === 'data' || c.role === 'uplink';
+  const mates = (c) => c.connector && connectorsCompatible(config, kind.connector, c.connector);
+  const tiers = kind.connector
+    ? [
+        (c) => c.connector === kind.connector && speedOk(c),
+        (c) => c.connector === kind.connector && data(c),
+        (c) => mates(c) && speedOk(c) && data(c),
+        (c) => mates(c) && data(c),
+      ]
+    : [speedOk];
+  for (const tier of tiers) {
+    const found = free.find(tier);
+    if (found) return { end: found.end };
+  }
+  const what = kind.connector ? [kind.speed, kind.connector].filter(Boolean).join(' ') : '';
+  return { error: `${device.name} has no free ${what ? `${what} ` : ''}port.` };
+}

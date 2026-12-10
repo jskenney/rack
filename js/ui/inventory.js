@@ -3,6 +3,7 @@
 
 import { kindOf } from '../config.js';
 import { isRacked } from '../model/placement.js';
+import { cableColor } from './cables.js';
 import { h } from './dom.js';
 
 const swatch = (config, device) =>
@@ -11,9 +12,12 @@ const swatch = (config, device) =>
 /**
  * @param {{site: object, config: object, selected: object|null, editable: boolean,
  *          palette: {label: string, proto: object, templateId?: string}[],
+ *          cableKinds: object[], activeKind: object|null, onCable: (kind: object|null) => void,
  *          onSelect: (selection: object) => void, onAdd: (proto: object) => void}} ctx
  */
-export function renderInventory(container, { site, config, selected, editable, palette, onSelect, onAdd }) {
+export function renderInventory(container, {
+  site, config, selected, editable, palette, cableKinds, activeKind, onCable, onSelect, onAdd,
+}) {
   const unracked = site.devices.filter((d) => !isRacked(d));
   container.hidden = !editable && unracked.length === 0;
 
@@ -41,6 +45,15 @@ export function renderInventory(container, { site, config, selected, editable, p
         h('h2', { text: 'Add device' }),
         h('p', { class: 'hint', text: 'Drag into a rack, or click to add as unracked.' }),
         h('ul', { class: 'plain-list' }, generics),
+        h('h2', { text: 'Add cable' }),
+        h('p', { class: 'hint', text: 'Pick a cable, then click one device after another to connect them.' }),
+        h('ul', { class: 'plain-list' }, cableKinds.map((kind) => {
+          const active = activeKind === kind;
+          return h('li', null, h('button', {
+            type: 'button', class: `chip${active ? ' active' : ''}`, 'aria-pressed': String(active),
+            onclick: () => onCable(active ? null : kind),
+          }, h('span', { class: 'swatch line', style: `background:${cableColor(kind)}` }), h('span', { class: 'chip-label', text: kind.label })));
+        })),
         h('h2', { text: 'Templates' }),
         templates.length
           ? h('ul', { class: 'plain-list' }, templates)

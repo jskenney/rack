@@ -2,7 +2,7 @@ import { mergeConfig } from '../js/config.js';
 import { toCsv } from '../js/io/export.js';
 import {
   addCable, cableAt, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, removeCable,
-  setCableEnd, socketChoices,
+  pickSocket, setCableEnd, socketChoices,
 } from '../js/model/cables.js';
 import { findIssues, parseSite } from '../js/model/schema.js';
 import { describeTrace, farEndFrom, traceCable } from '../js/model/trace.js';
@@ -81,6 +81,27 @@ test('cables: socket choices mark what is taken and round-trip through select va
   equal(socketChoices(s, s.devices[2], cable.id).filter((c) => c.taken), []);
   equal(socketChoices(s, s.devices[0])[1].label, '2 — 10G RJ45');
   for (const e of [end('p1', 'g:3', 'rear'), end('p1', 'g:3'), end('srv')]) equal(endFromKey(e.device, endKey(e)), e);
+});
+
+test('cables: a cable kind picks the first free matching port at each end', () => {
+  const s = site();
+  const [srv, sw, p1, , bare] = s.devices;
+  const rj = { label: '10Gb RJ45', speed: '10G', connector: 'RJ45' };
+  equal(pickSocket(s, config, srv, rj).end, { device: 'srv', port: 'g:1' });
+  addCable(s, end('srv', 'g:1'), end('sw', 'g:1'));
+  equal(pickSocket(s, config, srv, rj).end, { device: 'srv', port: 'g:2' }, 'skips the cabled port');
+  equal(pickSocket(s, config, sw, { speed: '25G', connector: 'SFP28' }).end.port, 's:1', 'finds the right group');
+  equal(pickSocket(s, config, sw, { speed: '10G', connector: 'SFP+' }).end.port, 's:1', 'falls back to a connector that mates');
+  equal(pickSocket(s, config, sw, { speed: '1G', connector: 'RJ45' }).end.port, 'g:2', 'falls back to the connector at another speed');
+  equal(pickSocket(s, config, srv, { speed: '100G', connector: 'QSFP28', label: 'x' }).error, 'web-01 has no free 100G QSFP28 port.');
+  equal(pickSocket(s, config, bare, rj).end, { device: 'bare' }, 'no ports defined: device level');
+  const bmc = { id: 'x', name: 'node', portGroups: [{ id: 'm', count: 1, speed: '1G', connector: 'RJ45', role: 'ipmi' }] };
+  s.devices.push(bmc);
+  equal(pickSocket(s, config, bmc, rj).error, 'node has no free 10G RJ45 port.', 'a data cable never lands on IPMI by fallback');
+  equal(pickSocket(s, config, bmc, { speed: '1G', connector: 'RJ45' }).end.port, 'm:1', 'an exact match may use it');
+  equal(pickSocket(s, config, p1, rj).end, { device: 'p1', port: 'g:1' }, 'panel ports have no speed and still match');
+  equal(pickSocket(s, config, p1, rj, { device: 'p1', port: 'g:1' }).end, { device: 'p1', port: 'g:1', side: 'rear' }, 'the pending end is not offered again');
+  equal(pickSocket(s, config, sw, { label: 'Other cable' }).end.port, 'g:2', 'no connector: any free port');
 });
 
 test('trace: follows a run through any number of panels, from any segment', () => {

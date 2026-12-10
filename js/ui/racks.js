@@ -47,7 +47,7 @@ function statusMarker(status, cx, cy) {
   }
 }
 
-function drawDevice(device, y, { config, selected, onSelect, editable, matchIds }) {
+function drawDevice(device, y, { config, selected, onSelect, editable, matchIds, cablingFromId }) {
   const dim = matchIds && !matchIds.has(device.id);
   const height = deviceHeight(device) * U;
   const kind = kindOf(config, device);
@@ -81,7 +81,7 @@ function drawDevice(device, y, { config, selected, onSelect, editable, matchIds 
       y,
       width: BAY,
       height,
-      class: `device kind-${kind.id}${selected ? ' selected' : ''}${dim ? ' dim' : ''}`,
+      class: `device kind-${kind.id}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${cablingFromId === device.id ? ' cable-from' : ''}`,
       tabindex: 0,
       role: 'button',
       'aria-label': tooltip.replaceAll('\n', ', '),

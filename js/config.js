@@ -41,6 +41,17 @@ export const DEFAULTS = Object.freeze({
   ],
   speeds: ['100M', '1G', '2.5G', '10G', '25G', '40G', '100G', '400G'],
   cableTypes: ['Cat6', 'Cat6a', 'DAC', 'AOC', 'OM4', 'OS2'],
+  // Cables offered in the "Add cable" palette. `speed` and `connector` decide
+  // which free port is used at each end; `type` and `color` are recorded on
+  // the cable. An entry with neither speed nor connector takes any free port.
+  cableKinds: [
+    { label: '1Gb RJ45', speed: '1G', connector: 'RJ45', type: 'Cat6', color: 'blue' },
+    { label: '10Gb RJ45', speed: '10G', connector: 'RJ45', type: 'Cat6a', color: 'green' },
+    { label: '10Gb SFP+', speed: '10G', connector: 'SFP+', type: 'DAC', color: 'orange' },
+    { label: '25Gb SFP28', speed: '25G', connector: 'SFP28', type: 'DAC', color: 'purple' },
+    { label: '100Gb QSFP28', speed: '100G', connector: 'QSFP28', type: 'DAC', color: 'red' },
+    { label: 'Other cable' },
+  ],
   cableColors: ['blue', 'red', 'green', 'yellow', 'orange', 'purple', 'black', 'white', 'grey'],
   customFields: [],
 });
@@ -71,6 +82,11 @@ export function mergeConfig(overrides) {
       continue;
     }
     config[key] = value;
+  }
+  const usable = config.cableKinds.filter((k) => k && typeof k === 'object' && typeof k.label === 'string');
+  if (usable.length !== config.cableKinds.length) {
+    warnings.push('config.json: entries in "cableKinds" without a "label" were ignored.');
+    config.cableKinds = usable;
   }
   if (!['bottom-up', 'top-down'].includes(config.uNumbering)) {
     warnings.push('config.json: "uNumbering" must be "bottom-up" or "top-down".');

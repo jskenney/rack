@@ -545,6 +545,17 @@ button.primary {
   flex: none;
 }
 
+.chip .swatch.line {
+  width: 16px;
+  height: 4px;
+}
+
+.chip.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  font-weight: 600;
+}
+
 .chip-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -756,6 +767,12 @@ button.small.selected {
   stroke: var(--bg);
   stroke-width: 3.5;
   paint-order: stroke;
+}
+
+.device.cable-from .device-body {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: 6 3;
 }
 
 .device.dim {
