@@ -17,6 +17,9 @@ import { groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, describePortG
 import { hardwareSummary, storageLabel } from '../model/summary.js';
 import { cableColor } from './cables.js';
 import { moveRack, rowList, rowName } from '../model/rooms.js';
+import {
+  addNode, bayCols, bayCount, bayRows, freeBays, hostOf, isChassis, locationText, nodesOf, removeFromChassis, setBay, setBays,
+} from '../model/chassis.js';
 import { confirmAction } from './dialog.js';
 import { h } from './dom.js';
 
@@ -72,7 +75,7 @@ function summarySections(device, site, config) {
       ['Status', status?.label],
     ])),
     section('Placement', fields([
-      ['Position', positionText(device, rack)],
+      ['Position', locationText(site, device)],
       ['Height', `${deviceHeight(device)}U`],
       ['Face', deviceFace(device) === 'full' ? '' : device.face],
     ])),
@@ -590,10 +593,53 @@ function cableSummary(cable, site, config) {
 
 // ---- device --------------------------------------------------------------
 
+/** Node bays: turns a device into a multi-node chassis and lists what is in each bay. */
+function baysSection(device, site, actions, reject) {
+  const { change } = actions;
+  const rows = bayRows(device);
+  const cols = bayCols(device);
+  const nodes = nodesOf(site, device.id);
+  const resize = (r, c) => {
+    let error;
+    change((draft) => {
+      error = setBays(draft, device.id, r, c);
+      return !error;
+    });
+    if (error) reject(error);
+  };
+  const dimension = (name, value, label, apply) =>
+    numberInput(name, value, (v) => (Number.isInteger(v) && v >= 0 && v <= 12 ? apply(v) : reject('Use a whole number from 0 to 12.')),
+      { min: 0, max: 12, 'aria-label': label, title: label, style: '--w:1' });
+  return collapsible(
+    'bays', 'Node bays', isChassis(device),
+    h('p', { class: 'hint', text: isChassis(device)
+      ? 'Each bay holds a node: a device with its own hardware, ports and cables.'
+      : 'For a multi-node chassis or blade enclosure, say how its bays are arranged.' }),
+    h('div', { class: 'item-row' },
+      h('span', { class: 'hint', text: 'Rows' }), dimension('bays-rows', rows, 'Rows of bays', (v) => resize(v, cols || (v ? 1 : 0))),
+      h('span', { class: 'hint', text: 'Across' }), dimension('bays-cols', cols, 'Bays in each row', (v) => resize(rows || (v ? 1 : 0), v))),
+    isChassis(device)
+      ? h('ul', { class: 'bay-list' }, Array.from({ length: bayCount(device) }, (_, i) => {
+          const bay = i + 1;
+          const node = nodes.find((n) => n.bay === bay);
+          return h('li', null, h('span', { class: 'hint', text: `Bay ${bay}` }), node
+            ? h('button', { type: 'button', class: 'link', text: node.name, onclick: () => actions.select({ type: 'device', id: node.id }) })
+            : h('button', { type: 'button', class: 'small', text: 'Add node', onclick: () => {
+                let made;
+                change((draft) => { made = addNode(draft, device.id, bay); });
+                if (made) actions.select({ type: 'device', id: made.id });
+              } }));
+        }))
+      : null
+  );
+}
+
 function deviceForm(device, site, config, actions) {
   const { change, warn } = actions;
   const rack = site.racks.find((r) => r.id === device.rack);
   const racked = Boolean(rack) && isRacked(device);
+  const host = hostOf(site, device);
+  const chassisList = site.devices.filter((d) => isChassis(d) && d.id !== device.id);
   const template = site.templates.find((t) => t.id === device.template);
   // Edit the live copy of this device inside a change.
   const edit = (fn) => change((draft) => fn(draft.devices.find((d) => d.id === device.id), draft));
@@ -623,7 +669,21 @@ function deviceForm(device, site, config, actions) {
             Object.keys(config.severities).map((x) => [x, x[0].toUpperCase() + x.slice(1)]),
             (severity) => edit((d) => { d.alert = { ...d.alert, severity }; })))
         : null,
-      row('Rack', select('rack', racked ? rack.id : '', [['', 'Unracked'], ...site.racks.map((r) => [r.id, r.name])], (rackId) => {
+      host
+        ? [
+            row('Chassis', select('chassis', host.id, [['', 'None (unracked)'], ...chassisList.map((c) => [c.id, c.name])], (id) => {
+              if (!id) return edit((d, draft) => removeFromChassis(draft, d.id));
+              const target = site.devices.find((d) => d.id === id);
+              const bay = freeBays(site, target, device.id)[0];
+              if (bay == null) return reject(`${target.name} has no free bay.`);
+              edit((d, draft) => { setBay(draft, d.id, id, bay); });
+            })),
+            row('Bay', select('bay', String(device.bay ?? ''), freeBays(site, host, device.id).map((b) => [String(b), `Bay ${b}`]),
+              (bay) => edit((d, draft) => { setBay(draft, d.id, host.id, Number(bay)); }))),
+            h('p', { class: 'hint', text: locationText(site, device) }),
+          ]
+        : null,
+      host ? null : row('Rack', select('rack', racked ? rack.id : '', [['', 'Unracked'], ...site.racks.map((r) => [r.id, r.name])], (rackId) => {
         if (!rackId) return edit((d, draft) => unrackDevice(draft, d.id));
         const target = site.racks.find((r) => r.id === rackId);
         const size = { height: deviceHeight(device), face: deviceFace(device), ignoreId: device.id };
@@ -636,12 +696,20 @@ function deviceForm(device, site, config, actions) {
             isWhole(u) ? move(rack.id, u) : reject('Position must be a whole number.'),
             { max: rackHeight(rack, config) }))
         : null,
-      row('Height (U)', numberInput('height', deviceHeight(device), (height) => {
+      !host && !racked && !isChassis(device) && chassisList.length
+        ? row('In a chassis', select('into-chassis', '', [['', 'No'], ...chassisList.map((c) => [c.id, c.name])], (id) => {
+            const target = site.devices.find((d) => d.id === id);
+            const bay = target && freeBays(site, target, device.id)[0];
+            if (bay == null) return reject(`${target?.name ?? 'That chassis'} has no free bay.`);
+            edit((d, draft) => { setBay(draft, d.id, id, bay); });
+          }))
+        : null,
+      host ? null : row('Height (U)', numberInput('height', deviceHeight(device), (height) => {
         if (!isWhole(height)) return reject('Height must be a whole number of at least 1.');
         if (racked) return move(rack.id, device.u, height);
         edit((d) => setOrDelete(d, 'height', height === 1 ? null : height));
       })),
-      row('Depth', select('face', deviceFace(device), [['full', 'Full depth'], ['front', 'Front half'], ['rear', 'Rear half']], (face) =>
+      host ? null : row('Depth', select('face', deviceFace(device), [['full', 'Full depth'], ['front', 'Front half'], ['rear', 'Rear half']], (face) =>
         edit((d, draft) => {
           setOrDelete(d, 'face', face === 'full' ? null : face);
           // Going back to full depth may collide with a device on the other face.
@@ -669,6 +737,7 @@ function deviceForm(device, site, config, actions) {
     h(
       'form',
       { class: 'form', onsubmit: (e) => e.preventDefault() },
+      host ? null : baysSection(device, site, actions, reject),
       assetSection(device, edit, false),
       hardwareSection(device, edit, config, false),
       portsSection(device, edit, { site, config, actions, isTemplate: false })
@@ -797,7 +866,7 @@ export function renderInspector(container, { site, config, selected, editable, a
     const rackOfDevice = site.racks.find((r) => r.id === device.rack);
     body = [
       h('h2', { class: 'inspector-title', text: device.name }),
-      h('p', { class: 'inspector-subtitle', text: positionText(device, rackOfDevice) }),
+      h('p', { class: 'inspector-subtitle', text: locationText(site, device) }),
       editable
         ? deviceForm(device, site, config, actions)
         : [summarySections(device, site, config), detailSections(device, site, config, actions)],

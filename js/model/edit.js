@@ -65,6 +65,9 @@ export function placeDevice(site, config, deviceId, rackId, u, height) {
   }
   device.rack = rack.id;
   device.u = u;
+  // A node dropped into a rack has left its chassis.
+  delete device.chassis;
+  delete device.bay;
   if (h === 1) delete device.height;
   else device.height = h;
   return true;
@@ -85,13 +88,20 @@ export function cablesOf(site, deviceId) {
 export function removeDevice(site, deviceId) {
   site.cables = site.cables.filter((c) => c.a.device !== deviceId && c.b.device !== deviceId);
   site.devices = site.devices.filter((d) => d.id !== deviceId);
+  // Nodes of a deleted chassis are kept, as unracked devices.
+  for (const d of site.devices) {
+    if (d.chassis === deviceId) {
+      delete d.chassis;
+      delete d.bay;
+    }
+  }
   // Forget where it sat in any saved explorer arrangement.
   const layouts = site.views?.explorer || {};
   delete layouts[deviceId];
   for (const layout of Object.values(layouts)) delete layout[deviceId];
 }
 
-const UNIQUE_FIELDS = ['serial', 'assetTag', 'trackingNumber', 'hostname', 'ports', 'alert', 'status'];
+const UNIQUE_FIELDS = ['chassis', 'bay', 'serial', 'assetTag', 'trackingNumber', 'hostname', 'ports', 'alert', 'status'];
 const COMPONENT_LISTS = ['memory', 'storage', 'controllers', 'cards', 'psus'];
 
 /**
@@ -113,7 +123,7 @@ export function duplicateDevice(site, deviceId) {
 
 // Fields that describe one physical unit rather than a model.
 const NOT_IN_TEMPLATE = [
-  'id', 'rack', 'u', 'name', 'hostname', 'domain', 'role', 'status', 'alert', 'notes', 'serial',
+  'id', 'rack', 'u', 'chassis', 'bay', 'name', 'hostname', 'domain', 'role', 'status', 'alert', 'notes', 'serial',
   'assetTag', 'trackingNumber', 'owner', 'purchased', 'warrantyEnds', 'ports', 'template', 'tags',
 ];
 

@@ -16,6 +16,11 @@
       "color": "#2e9e6b"
     },
     {
+      "id": "chassis",
+      "label": "Chassis",
+      "color": "#3f6d9c"
+    },
+    {
       "id": "patch-panel",
       "label": "Patch panel",
       "color": "#8a63d2"

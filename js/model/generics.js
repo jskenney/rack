@@ -12,6 +12,10 @@ export const GENERICS = [
       portGroups: [{ id: 'g1', count: 24, connector: 'RJ45' }],
     },
   },
+  {
+    label: '2U 4-node chassis',
+    proto: { name: 'Chassis', kind: 'chassis', height: 2, bays: { rows: 2, cols: 2 } },
+  },
   { label: '1U blank', proto: { name: 'Blank', kind: 'blank' } },
   { label: '2U blank', proto: { name: 'Blank', kind: 'blank', height: 2 } },
 ];

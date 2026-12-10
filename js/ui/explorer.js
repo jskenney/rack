@@ -9,6 +9,7 @@ import { kindOf } from '../config.js';
 import {
   cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket,
 } from '../model/cables.js';
+import { locationText } from '../model/chassis.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
 import { describePortGroups, expandPorts, portBlocks } from '../model/ports.js';
 import { searchDevices } from '../model/search.js';
@@ -22,12 +23,7 @@ const MARGIN = 24; // space around the arrangement
 let dragging = null;
 let current = null; // the context of the latest render, for event handlers wired once
 
-const where = (site, device) => {
-  const rack = site.racks.find((r) => r.id === device.rack);
-  if (!rack || !isRacked(device)) return 'Unracked';
-  const top = device.u + deviceHeight(device) - 1;
-  return `Rack ${rack.name} · U${device.u}${top > device.u ? `–${top}` : ''}`;
-};
+const where = (site, device) => locationText(site, device);
 
 /** Devices on screen: the focus, what it is cabled to, and anything added by hand. */
 export function explorerDevices(site, explorer) {

@@ -2,7 +2,7 @@
 // list (DESIGN.md 5.4). Items in all three lists can be dragged into a rack.
 
 import { kindOf } from '../config.js';
-import { isRacked } from '../model/placement.js';
+import { isLoose } from '../model/chassis.js';
 import { cableColor } from './cables.js';
 import { h } from './dom.js';
 
@@ -18,7 +18,7 @@ const swatch = (config, device) =>
 export function renderInventory(container, {
   site, config, selected, editable, palette, cableKinds, activeKind, onCable, onSelect, onAdd,
 }) {
-  const unracked = site.devices.filter((d) => !isRacked(d));
+  const unracked = site.devices.filter((d) => isLoose(site, d));
   container.hidden = !editable && unracked.length === 0;
 
   // The index into `palette` is what a drag carries.

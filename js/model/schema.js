@@ -124,6 +124,21 @@ export function findIssues(site, config) {
     }
   }
 
+  // Chassis nodes: each needs its chassis and a bay of its own.
+  const bays = new Map();
+  for (const d of site.devices) {
+    if (d.chassis == null) continue;
+    const host = devices.get(d.chassis);
+    const count = (host?.bays?.rows || 0) * (host?.bays?.cols || 0);
+    if (!host || !count) {
+      issues.push({ message: `${d.name} is recorded in a chassis that does not exist; it is shown as unracked.`, device: d.id });
+    } else if (!(Number.isInteger(d.bay) && d.bay >= 1 && d.bay <= count)) {
+      issues.push({ message: `${d.name} is in bay ${d.bay ?? '?'} of ${host.name}, which has bays 1 to ${count}.`, device: d.id });
+    } else if (bays.has(`${host.id}|${d.bay}`)) {
+      issues.push({ message: `${d.name} and ${bays.get(`${host.id}|${d.bay}`).name} are both in bay ${d.bay} of ${host.name}.`, device: d.id });
+    } else bays.set(`${host.id}|${d.bay}`, d);
+  }
+
   const rowIds = new Set((site.rooms || []).flatMap((room) => (room.rows || []).map((row) => row.id)));
   for (const rack of site.racks) {
     if (rack.row != null && !rowIds.has(rack.row)) {

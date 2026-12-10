@@ -9,6 +9,7 @@ export const DEFAULTS = Object.freeze({
   kinds: [
     { id: 'server', label: 'Server', color: '#3b82c4' },
     { id: 'switch', label: 'Switch', color: '#2e9e6b' },
+    { id: 'chassis', label: 'Chassis', color: '#3f6d9c' },
     { id: 'patch-panel', label: 'Patch panel', color: '#8a63d2' },
     { id: 'storage', label: 'Storage', color: '#c77d1e' },
     { id: 'kvm', label: 'KVM', color: '#4aa3a3' },

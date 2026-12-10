@@ -2,7 +2,8 @@
 // tile. Rows and racks open in the rack view; tiles can be dragged to reorder
 // them or move them between rows.
 
-import { deviceHeight, isRacked, rackHeight } from '../model/placement.js';
+import { carrierOf } from '../model/chassis.js';
+import { deviceHeight, rackHeight } from '../model/placement.js';
 import { addRoom, addRow, moveRack, rackGroups, removeRoom, removeRow } from '../model/rooms.js';
 import { confirmAction, formDialog } from './dialog.js';
 import { h } from './dom.js';
@@ -20,9 +21,10 @@ export function rackDigest(site, config, rack) {
   let alerts = 0;
   let worst = -1;
   for (const d of site.devices) {
-    if (d.rack !== rack.id || !isRacked(d)) continue;
+    const carrier = carrierOf(site, d);
+    if (!carrier || carrier.rack !== rack.id) continue;
     devices++;
-    used += deviceHeight(d);
+    if (carrier === d) used += deviceHeight(d);
     if (d.alert?.text) {
       alerts++;
       worst = Math.max(worst, levels.indexOf(d.alert.severity), 0);

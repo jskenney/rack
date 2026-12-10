@@ -43,8 +43,15 @@ export function installDrag({ getState, canEdit, getPalette, place, create, resi
         grabX: (BAY * zoom) / 2, grabY: (height * U) / 2,
       };
     }
-    const device = site.devices.find((d) => d.id === (source.dataset.device || source.dataset.dragDevice));
+    let device = site.devices.find((d) => d.id === (source.dataset.device || source.dataset.dragDevice));
     if (!device) return null;
+    // Dragging a node inside a rack moves the chassis it sits in.
+    if (source.dataset.device && device.chassis) {
+      device = site.devices.find((d) => d.id === device.chassis);
+      source = source.parentNode.closest('svg.device');
+      if (!device || !source) return null;
+      base.source = source;
+    }
     const height = deviceHeight(device);
     const rect = source.getBoundingClientRect();
     const inRack = Boolean(source.dataset.device);

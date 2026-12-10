@@ -2,6 +2,7 @@
 
 import { kindOf, statusOf } from '../config.js';
 import { deviceFace, deviceHeight, isRacked, rackHeight } from '../model/placement.js';
+import { bayCols, bayRows, carrierOf, isChassis } from '../model/chassis.js';
 import { portBlocks } from '../model/ports.js';
 import { rackGroups, sortedRacks } from '../model/rooms.js';
 import { h, s } from './dom.js';
@@ -74,7 +75,64 @@ function drawPorts(device, height, { face, cabled, right }) {
   return group;
 }
 
-function drawDevice(device, y, { config, selected, onSelect, editable, matchIds, cablingFromId, zoom, face, cabled }) {
+const NAME_COLUMN = 86; // a chassis keeps this much for its own name; bays fill the rest
+
+/** The bays of a chassis, each holding its node or shown empty. */
+function drawBays(chassis, height, right, ctx) {
+  const rows = bayRows(chassis);
+  const cols = bayCols(chassis);
+  const nodes = ctx.nodes.get(chassis.id) || [];
+  const width = (right - NAME_COLUMN) / cols;
+  const cell = (height - 4) / rows;
+  const group = s('g', { class: 'bays' }, s('rect', { x: NAME_COLUMN - 3, y: 1.5, width: right - NAME_COLUMN + 3, height: height - 3, class: 'device-body-fill' }));
+  for (let bay = 1; bay <= rows * cols; bay++) {
+    const x = NAME_COLUMN + ((bay - 1) % cols) * width;
+    const y = 2 + Math.floor((bay - 1) / cols) * cell;
+    const node = nodes.find((n) => n.bay === bay);
+    if (!node) {
+      group.append(
+        s('rect', { x: x + 1, y: y + 1, width: width - 2, height: cell - 2, rx: 2, class: 'bay-empty' }, s('title', { text: `Bay ${bay} — empty` })),
+        cell >= 11 ? s('text', { x: x + width / 2, y: y + cell / 2 + 3, class: 'bay-number', text: bay }) : null
+      );
+      continue;
+    }
+    const selected = ctx.selectedId === node.id;
+    const dim = ctx.matchIds && !ctx.matchIds.has(node.id);
+    const status = statusOf(ctx.config, node);
+    const alert = node.alert?.text ? node.alert : null;
+    const color = alert ? ctx.config.severities[alert.severity] || ctx.config.severities.info : status && status.shape !== 'none' ? status.color : null;
+    const tooltip = [node.name, node.role, status && status.label, alert && alert.text, `Bay ${bay} of ${chassis.name}`].filter(Boolean).join('\n');
+    const select = () => ctx.onSelect({ type: 'device', id: node.id });
+    group.append(s(
+      'svg',
+      {
+        x: x + 1, y: y + 1, width: width - 2, height: cell - 2,
+        class: `device node kind-${kindOf(ctx.config, node).id}${selected ? ' selected' : ''}${dim ? ' dim' : ''}${ctx.cablingFromId === node.id ? ' cable-from' : ''}`,
+        tabindex: 0, role: 'button', 'aria-label': tooltip.replaceAll('\n', ', '), 'aria-pressed': selected ? 'true' : 'false', 'data-device': node.id,
+        onclick: (e) => {
+          e.stopPropagation();
+          select();
+        },
+        onkeydown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            select();
+          }
+        },
+      },
+      s('title', { text: tooltip }),
+      s('rect', { x: 0.5, y: 0.5, width: width - 3, height: cell - 3, rx: 1.5, class: 'device-body' }),
+      color ? s('rect', { x: 0.5, y: 0.5, width: 3, height: cell - 3, fill: color }) : null,
+      s('text', { x: color ? 6 : 4, y: Math.min(cell - 3, (cell - 2) / 2 + 3.5), class: 'device-text node-name', text: node.name })
+    ));
+  }
+  return group;
+}
+
+function drawDevice(device, y, ctx) {
+  const { config, selected, onSelect, editable, matchIds, cablingFromId, zoom, face, cabled } = ctx;
+  const chassis = isChassis(device);
   const dim = matchIds && !matchIds.has(device.id);
   const height = deviceHeight(device) * U;
   const kind = kindOf(config, device);
@@ -130,7 +188,8 @@ function drawDevice(device, y, { config, selected, onSelect, editable, matchIds,
     s('rect', { x: 0.5, y: 0.5, width: 5, height: height - 1, rx: 2, fill: kind.color }),
     line,
     tall && device.role ? s('text', { x: 12, y: 31, class: 'device-text device-role', text: device.role }) : null,
-    zoom >= PORTS_FROM_ZOOM && device.portGroups?.length ? drawPorts(device, height, { face, cabled, right: marker ? BAY - 28 : BAY - 5 }) : null,
+    chassis ? drawBays(device, height, marker ? BAY - 28 : BAY - 3, ctx) : null,
+    !chassis && zoom >= PORTS_FROM_ZOOM && device.portGroups?.length ? drawPorts(device, height, { face, cabled, right: marker ? BAY - 28 : BAY - 5 }) : null,
     marker && s('rect', { x: BAY - 26, y: 1.5, width: 25, height: Math.min(height, U * 2) - 3, class: 'device-body-fill' }),
     marker,
     selected && editable
@@ -187,7 +246,7 @@ function drawRack(rack, devices, ctx) {
       );
     }
   };
-  const mustDraw = !ctx.lazy || ctx.selectedRackId === rack.id || devices.some((d) => d.id === ctx.selectedId || d.id === ctx.cablingFromId);
+  const mustDraw = !ctx.lazy || ctx.selectedRackId === rack.id || devices.some((d) => d.id === ctx.selectedId || d.id === ctx.cablingFromId || (ctx.nodes.get(d.id) || []).some((n) => n.id === ctx.selectedId || n.id === ctx.cablingFromId));
   if (mustDraw) fill();
   else ctx.lazy.watch(svg, fill);
 
@@ -229,8 +288,9 @@ let observer = null;
  * @returns {DOMRect-like {left, right, top, height} | null} in viewport coordinates
  */
 export function deviceBoxInUndrawnRack(container, site, config, deviceId) {
-  const device = site.devices.find((d) => d.id === deviceId);
-  if (!device || !isRacked(device)) return null;
+  // A node is taken to be where its chassis is.
+  const device = carrierOf(site, site.devices.find((d) => d.id === deviceId));
+  if (!device) return null;
   const svg = container.querySelector(`svg.rack-svg[data-rack="${CSS.escape(device.rack)}"]`);
   if (!svg || svg.dataset.filled) return null; // drawn racks are measured directly
   const units = Number(svg.dataset.units);
@@ -264,6 +324,13 @@ export function fillAllRacks(container) {
  */
 export function renderRacks(container, ctx) {
   const { site, scope } = ctx;
+  const nodes = new Map();
+  for (const d of site.devices) {
+    if (typeof d.chassis !== 'string') continue;
+    if (!nodes.has(d.chassis)) nodes.set(d.chassis, []);
+    nodes.get(d.chassis).push(d);
+  }
+  ctx = { ...ctx, nodes };
   // Which ports have a cable, looked up once for every device drawn.
   ctx = { ...ctx, cabled: new Set(site.cables.flatMap((c) => [c.a, c.b]).filter((e) => e.port).map((e) => `${e.device}|${e.port}`)) };
   const byRack = new Map();

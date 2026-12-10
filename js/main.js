@@ -30,6 +30,7 @@ import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from '
 import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
 import { moveRack, rowList } from './model/rooms.js';
+import { carrierOf, locationText } from './model/chassis.js';
 import { downloadText, standaloneSvg } from './io/svg.js';
 import { renderSchedule, scheduleCsv } from './ui/schedule.js';
 
@@ -655,8 +656,7 @@ function render(state) {
   el.searchResults.replaceChildren(
     ...(searching && lastMatches.length === 0 ? [h('li', { class: 'no-results', text: 'No devices match.' })] : []),
     ...lastMatches.slice(0, 50).map((d) => {
-      const rack = site.racks.find((r) => r.id === d.rack);
-      const where = rack && isRacked(d) ? `Rack ${rack.name} · U${d.u}` : 'Unracked';
+      const where = locationText(site, d);
       return h('li', null, h('button', { type: 'button', onclick: () => pickResult(d.id) },
         h('strong', { text: d.name }), h('span', { text: [where, d.role].filter(Boolean).join(' · ') })));
     }),
@@ -773,7 +773,7 @@ function usableScope({ site, scope, selected }) {
   const inScope = (rack) => (scope.rack ? rack.id === scope.rack : (known.has(rack.row) ? rack.row : null) === scope.row);
   const rackOf = selected?.type === 'rack'
     ? site.racks.find((r) => r.id === selected.id)
-    : selected?.type === 'device' ? site.racks.find((r) => r.id === site.devices.find((d) => d.id === selected.id)?.rack) : null;
+    : selected?.type === 'device' ? site.racks.find((r) => r.id === carrierOf(site, site.devices.find((d) => d.id === selected.id))?.rack) : null;
   return rackOf && !inScope(rackOf) ? null : scope;
 }
 
