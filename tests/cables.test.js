@@ -1,7 +1,7 @@
 import { mergeConfig } from '../js/config.js';
 import { toCsv } from '../js/io/export.js';
 import {
-  addCable, cableAt, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, removeCable,
+  addCable, cableAt, growEnd, growsPorts, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, removeCable,
   neighbours, pickSocket, setCableEnd, socketChoices,
 } from '../js/model/cables.js';
 import { removeDevice } from '../js/model/edit.js';
@@ -181,4 +181,22 @@ test('explorer: removing a device forgets its saved positions', () => {
   s.views = { explorer: { sw: { sw: { x: 1, y: 2 }, srv: { x: 3, y: 4 } }, srv: { srv: { x: 0, y: 0 } } } };
   removeDevice(s, 'srv');
   equal(s.views.explorer, { sw: { sw: { x: 1, y: 2 } } });
+});
+
+test('ports: a device that is not a switch gains a port when cabled without one', () => {
+  const s = site();
+  const bare = s.devices.find((d) => d.id === 'bare');
+  const sw = s.devices.find((d) => d.id === 'sw');
+  equal([growsPorts(bare), growsPorts(sw), growsPorts(s.devices.find((d) => d.id === 'p1'))], [true, false, false]);
+  const first = growEnd(s, end('bare'), end('sw', 'g:1'));
+  equal(bare.portGroups.map((g) => [g.count, g.speed, g.connector]), [[1, '10G', 'RJ45']], 'copies the port at the other end');
+  assert(addCable(s, first, end('sw', 'g:1')).cable);
+  const second = growEnd(s, end('bare'), end('sw', 'g:2'));
+  equal([bare.portGroups.length, bare.portGroups[0].count, second.port], [1, 2, `${bare.portGroups[0].id}:2`], 'the same kind joins the group');
+  growEnd(s, end('bare'), end('sw'), { speed: '25G', connector: 'SFP28' });
+  equal(bare.portGroups.map((g) => g.count), [2, 1], 'the cable being drawn decides a different kind');
+  equal(growEnd(s, end('sw'), first), { device: 'sw' }, 'a switch is left alone');
+  equal(growEnd(s, end('srv', 'g:1'), first), { device: 'srv', port: 'g:1' }, 'a chosen port is kept');
+  const srv = s.devices.find((d) => d.id === 'srv');
+  equal([growEnd(s, end('srv'), end('bare')).port, srv.portGroups[0].count], ['g:3', 3], 'unknown kind still adds a port');
 });

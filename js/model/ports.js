@@ -1,5 +1,7 @@
 // Port groups (DESIGN.md 4.5). A port is addressed as "<group id>:<index>".
 
+import { newId } from './ids.js';
+
 /**
  * Expand a device's port groups into individual ports, applying the sparse
  * per-port overrides in device.ports.
@@ -40,9 +42,29 @@ export function describePortGroups(device) {
     .map((g) => {
       const parts = [g.speed, g.connector].filter(Boolean).join(' ');
       const role = g.role && g.role !== 'data' ? ` (${g.role.toUpperCase()})` : '';
-      return `${g.count} × ${parts}${role}`;
+      return `${g.count} × ${parts || (g.count === 1 ? 'port' : 'ports')}${role}`;
     })
     .join(', ');
+}
+
+/**
+ * Add one data port to a device and return its id. The port joins the last
+ * group when that group is of the same kind, so ports added one cable at a
+ * time still read as "3 × 10G RJ45" and not as three groups.
+ */
+export function addPort(device, { speed, connector } = {}) {
+  device.portGroups ??= [];
+  const last = device.portGroups.at(-1);
+  const plain = (g) => (g.role || 'data') === 'data' && !g.prefix && g.start == null && !g.face;
+  // With nothing known about the new port, it is assumed to be like the last one.
+  const same = !last || (!speed && !connector) || ((last.speed || '') === (speed || '') && (last.connector || '') === (connector || ''));
+  if (last && plain(last) && same) {
+    last.count += 1;
+    return `${last.id}:${last.count}`;
+  }
+  const group = { id: newId('g'), count: 1, ...(speed && { speed }), ...(connector && { connector }) };
+  device.portGroups.push(group);
+  return `${group.id}:1`;
 }
 
 export const PORT_ROLES = ['data', 'ipmi', 'mgmt', 'console', 'uplink'];

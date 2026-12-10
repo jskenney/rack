@@ -8,7 +8,7 @@ import { clearWorking, loadWorking, saveWorking } from './io/working.js';
 import {
   addDevice, addRack, cablesOf, placeDevice, removeDevice, templateProto, unrackDevice,
 } from './model/edit.js';
-import {
+import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
   removeCable, setCableEnd, socketChoices,
 } from './model/cables.js';
@@ -84,12 +84,21 @@ function showMessage(text, kind = 'error', { actions = [], timeout = 0 } = {}) {
       h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Dismiss', text: '×', onclick: () => box.remove() })
     )
   );
-  el.messages.append(box);
-  if (timeout) setTimeout(() => box.remove(), timeout);
+  // Short-lived messages float over the page, so one appearing or going away
+  // never moves what is under the pointer (for instance in the middle of a drag).
+  if (timeout) {
+    let toasts = document.getElementById('toasts');
+    if (!toasts) document.body.append((toasts = h('div', { id: 'toasts', class: 'toasts' })));
+    toasts.append(box);
+    setTimeout(() => box.remove(), timeout);
+  } else el.messages.append(box);
   return box;
 }
 
-const warn = (text) => showMessage(text, 'warning', { timeout: 6000 });
+const warn = (text) => {
+  grown = [];
+  return showMessage(text, 'warning', { timeout: 6000 });
+};
 
 // ---- loading and saving --------------------------------------------------
 
@@ -271,6 +280,23 @@ function drawCables(kind) {
 }
 
 /** One click in click-to-click cabling: the first picks an end, the second makes the cable. */
+/** growEnd, noting the ports it adds so they can be announced once the change is made. */
+let grown = [];
+function grow(draft, end, other, kind) {
+  const next = growEnd(draft, end, other, kind);
+  if (next !== end) grown.push(next);
+  return next;
+}
+
+/** Say so when making or moving a cable added a port to a device. */
+function announcePorts() {
+  const { site } = store.state;
+  for (const end of grown.splice(0)) {
+    const port = portOf(site, end);
+    if (port) showMessage(`Added port ${port.name} to ${site.devices.find((d) => d.id === end.device)?.name}.`, 'info', { timeout: 5000 });
+  }
+}
+
 function drawClick(deviceId) {
   const { site, config, cabling } = store.state;
   const { kind, from } = cabling;
@@ -280,7 +306,9 @@ function drawClick(deviceId) {
     store.set({ cabling: { kind, from: null } }); // clicking the same device again lets go of it
     return updateCablingBanner();
   }
-  const picked = pickSocket(site, config, device, kind, from);
+  let picked = pickSocket(site, config, device, kind, from);
+  // A device that is not a switch gains a port when none is free (growEnd).
+  if (picked.error && growsPorts(device)) picked = { end: { device: device.id } };
   if (picked.error) return warn(picked.error);
   if (!from) {
     store.set({ cabling: { kind, from: picked.end } });
@@ -288,12 +316,14 @@ function drawClick(deviceId) {
   }
   let result;
   store.change((draft) => {
-    result = addCable(draft, from, picked.end, { type: kind.type, color: kind.color });
+    const a = grow(draft, from, picked.end, kind);
+    result = addCable(draft, a, grow(draft, picked.end, a, kind), { type: kind.type, color: kind.color });
     return !result.error;
   });
   if (result.error) return warn(result.error);
   store.set({ cabling: { kind, from: null } });
   updateCablingBanner();
+  announcePorts();
   const warning = mismatch(store.state.site, config, result.cable);
   if (warning) warn(`Connector mismatch: ${warning}. The cable was added anyway.`);
 }
@@ -311,6 +341,7 @@ async function finishCabling(targetId) {
   const none = choices.length
     ? 'No specific port'
     : target.portGroups?.length ? 'No free ports — connect to the device' : 'No ports defined — connect to the device';
+  const noneLabel = growsPorts(target) ? 'Add a new port' : none;
   const blank = { value: '', label: '—' };
   const values = await formDialog({
     title: `Connect ${endLabel(site, from)} to ${target.name}`,
@@ -319,7 +350,7 @@ async function finishCabling(targetId) {
       {
         name: 'port', label: `Port on ${target.name}`,
         value: endKey((choices.find(fits) || choices[0])?.end ?? {}),
-        options: [{ value: '', label: none }, ...choices.map((c) => ({ value: endKey(c.end), label: `${c.label}${fits(c) ? '' : '  ⚠ different connector'}` }))],
+        options: [{ value: '', label: noneLabel }, ...choices.map((c) => ({ value: endKey(c.end), label: `${c.label}${fits(c) ? '' : '  ⚠ different connector'}` }))],
       },
       { name: 'label', label: 'Label', placeholder: 'Optional' },
       { name: 'type', label: 'Type', options: [blank, ...config.cableTypes.map((x) => ({ value: x, label: x }))] },
@@ -331,12 +362,14 @@ async function finishCabling(targetId) {
   const { port, ...props } = values;
   let result;
   store.change((draft) => {
-    result = addCable(draft, from, endFromKey(target.id, port), props);
+    const a = grow(draft, from, endFromKey(target.id, port));
+    result = addCable(draft, a, grow(draft, endFromKey(target.id, port), a), props);
     return !result.error;
   });
   if (result.error) return warn(result.error);
   endCabling();
   store.select({ type: 'cable', id: result.cable.id });
+  announcePorts();
   const warning = mismatch(store.state.site, config, result.cable);
   if (warning) warn(`Connector mismatch: ${warning}. The cable was added anyway.`);
 }
@@ -424,21 +457,25 @@ const explorerActions = {
   moveEnd(cableId, which, end) {
     let error;
     const ok = store.change((draft) => {
-      error = setCableEnd(draft, cableId, which, end);
+      const cable = draft.cables.find((c) => c.id === cableId);
+      error = setCableEnd(draft, cableId, which, cable ? grow(draft, end, which === 'a' ? cable.b : cable.a) : end);
       return !error;
     });
     if (!ok) return warn(error);
     const cable = store.state.site.cables.find((c) => c.id === cableId);
+    announcePorts();
     const warning = cable && mismatch(store.state.site, store.state.config, cable);
     if (warning) warn(`Connector mismatch: ${warning}. The cable was moved anyway.`);
   },
   addCable(a, b) {
     let result;
     store.change((draft) => {
-      result = addCable(draft, a, b);
+      const first = grow(draft, a, b);
+      result = addCable(draft, first, grow(draft, b, first));
       return !result.error;
     });
     if (result.error) return warn(result.error);
+    announcePorts();
     const warning = mismatch(store.state.site, store.state.config, result.cable);
     if (warning) warn(`Connector mismatch: ${warning}. The cable was added anyway.`);
   },

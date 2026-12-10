@@ -3,7 +3,7 @@
 // `side` ("front" or "rear") applies only to pass-through patch-panel ports.
 
 import { newId } from './ids.js';
-import { expandPorts } from './ports.js';
+import { addPort, expandPorts } from './ports.js';
 
 const find = (list, id) => list.find((item) => item.id === id);
 
@@ -163,6 +163,27 @@ export function pickSocket(site, config, device, kind = {}, exclude = null) {
   }
   const what = kind.connector ? [kind.speed, kind.connector].filter(Boolean).join(' ') : '';
   return { error: `${device.name} has no free ${what ? `${what} ` : ''}port.` };
+}
+
+/**
+ * Whether cabling to "the device" should add a port to it. Switches and
+ * patch panels have a fixed set of ports that is defined up front; anything
+ * else gains a port the first time each cable is plugged in.
+ */
+export const growsPorts = (device) => Boolean(device) && device.kind !== 'switch' && !isPassThrough(device);
+
+/**
+ * Turn a cable end without a port into a new port on its device, where the
+ * device is one that gains ports (see growsPorts). The new port takes the
+ * speed and connector of the cable being drawn, or of the port at the other
+ * end. Changes `site`; returns the end to use.
+ */
+export function growEnd(site, end, other, kind = {}) {
+  if (end.port) return end;
+  const device = find(site.devices, end.device);
+  if (!growsPorts(device)) return end;
+  const like = kind.connector || kind.speed ? kind : (other && portOf(site, other)) || {};
+  return { device: device.id, port: addPort(device, { speed: like.speed, connector: like.connector }) };
 }
 
 /**

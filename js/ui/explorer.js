@@ -7,7 +7,7 @@
 
 import { kindOf } from '../config.js';
 import {
-  cableAt, cableProblem, endFromKey, endKey, endLabel, isPassThrough, neighbours, sameSocket,
+  cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket,
 } from '../model/cables.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
 import { describePortGroups, expandPorts } from '../model/ports.js';
@@ -83,7 +83,7 @@ export function arrange(cards, saved, width) {
 function socketButton(site, device, end, label, { onScreen, lit }, extraClass = '') {
   const cable = cableAt(site, end);
   let state = 'free';
-  let title = `${endLabel(site, end)} — free`;
+  let title = !end.port && growsPorts(device) ? `Drop a cable here to add a port to ${device.name}` : `${endLabel(site, end)} — free`;
   if (cable) {
     const other = sameSocket(site, cable.a, end) ? cable.b : cable.a;
     state = onScreen.has(other.device) ? 'taken' : 'elsewhere';
@@ -130,7 +130,7 @@ function card(site, config, device, view) {
     groups,
     h('div', { class: 'x-group' },
       h('div', { class: 'x-ports' },
-        socketButton(site, device, { device: device.id }, ports.length ? 'No specific port' : 'Device (no ports defined)', view, 'device-level')))
+        socketButton(site, device, { device: device.id }, growsPorts(device) ? '+ New port' : ports.length ? 'No specific port' : 'Device (no ports defined)', view, `device-level${growsPorts(device) ? ' grows' : ''}`)))
   );
 }
 

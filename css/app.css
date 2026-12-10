@@ -1484,3 +1484,24 @@ details.inspector-section details.inspector-section {
 .x-links .cable:not(.strong) .cable-line {
   opacity: 0.8;
 }
+
+.toasts {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: min(720px, 90vw);
+  pointer-events: none;
+}
+
+.toasts .message {
+  pointer-events: auto;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}

@@ -547,6 +547,15 @@ device.
   until removed or the explorer is pointed at a different device. A port
   cabled to a device that is not on screen is drawn dashed; clicking it
   brings that device on.
+- **Ports that appear as you cable:** a device that is not a switch or patch
+  panel does not need its ports defined first. Its card ends in a "+ New
+  port" target: dropping a cable there adds a port (1, then 2, and so on)
+  with the speed and connector of the port at the other end. The same
+  happens when drawing cables click-to-click (section 5.6): a server with no
+  free port gains one of the cable's kind. Switches and patch panels keep a
+  fixed, defined set of ports and refuse a cable when they are full. A
+  message says which port was added, and undo removes the cable and the port
+  together.
 - **Changing focus:** clicking another device's name makes it the centre.
 - **Layout:** devices are placed automatically, the chosen device at the top
   left and the others in rows beneath it. Any device can be dragged by its
@@ -649,6 +658,10 @@ staying pleasant at three racks.
    individually drawn ports, and the cabling explorer.
 6. **Scale and output.** Rooms and rows, floor view, front and rear faces,
    lazy drawing, print, SVG and CSV export, issues list.
+   Also a **port layout editor**: arrange a device's ports as they sit on its
+   faceplate (rows, order, front or rear, gaps), with roles such as IPMI
+   marked clearly, so the explorer and the rack view at high zoom show ports
+   where they physically are.
 7. **Stretch.** Power and the power explorer, multi-node chassis, breakout
    cables, direct file save.
 

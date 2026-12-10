@@ -31,6 +31,9 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   appear as devices in their own right. Drag a device by its title to arrange
   the screen; the arrangement is saved in the layout. Click a port to
   highlight its cable and the ports it connects.
+- Servers and other non-switch devices gain ports as you cable them: drop a
+  cable on "+ New port" in the explorer, or just click the device while
+  drawing cables.
 - Select a cable to change its colour, from the site's swatches or any colour.
 - Patch-panel ports take one cable on the front and one on the rear; selecting
   any cable in a run highlights the whole run end to end.
