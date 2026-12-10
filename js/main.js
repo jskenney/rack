@@ -2,7 +2,7 @@
 // working copy saved in this browser, then mount the UI.
 
 import { mergeConfig } from './config.js';
-import { downloadCsv, downloadJson } from './io/export.js';
+import { canSaveToFile, downloadCsv, downloadJson, pickSaveFile, siteText, writeToHandle } from './io/export.js';
 import { fetchJson, fetchOptionalJson, readJsonFile } from './io/load.js';
 import { findByName, readAddress } from './io/source.js';
 import { clearWorking, loadWorking, saveWorking, setWorkingSource } from './io/working.js';
@@ -158,7 +158,9 @@ function adoptSite(data, source, options) {
     return false;
   }
   el.messages.replaceChildren();
-  store.setSite(result.site, source, { base: published?.info ?? null, ...options });
+  const { handle = null, ...rest } = options || {};
+  saveHandle = handle; // a file dropped on the page can be saved back to; anything else asks where
+  store.setSite(result.site, source, { base: published?.info ?? null, ...rest });
   return true;
 }
 
@@ -174,11 +176,12 @@ async function okToReplace(incoming) {
   );
 }
 
-async function openFile(file) {
+async function openFile(file, handlePromise) {
   if (!file) return;
   const result = await readJsonFile(file);
   if (result.status === 'error') return showMessage(result.error);
-  if (await okToReplace(file.name)) adoptSite(result.data, file.name);
+  const handle = (await handlePromise?.catch(() => null)) || null;
+  if (await okToReplace(file.name)) adoptSite(result.data, file.name, handle?.kind === 'file' ? { handle } : undefined);
 }
 
 async function loadExample() {
@@ -187,12 +190,39 @@ async function loadExample() {
   if (await okToReplace('the example layout')) adoptSite(result.data, 'Example layout');
 }
 
-function download() {
+/**
+ * The file this layout is saved to, where the browser can write to files
+ * directly (Chromium over HTTPS). Kept for this page visit only.
+ */
+let saveHandle = null;
+
+/**
+ * Save the layout: straight into the file chosen earlier, else into a file
+ * the user picks, else (browsers without file access) as a download.
+ * `choose` asks for the file again.
+ */
+async function download(choose = false) {
   const { site } = store.state;
-  site.revision = (Number.isInteger(site.revision) ? site.revision : 0) + 1;
-  site.modified = new Date().toISOString();
-  downloadJson(site, downloadName);
-  store.markSaved();
+  const stamp = { revision: (Number.isInteger(site.revision) ? site.revision : 0) + 1, modified: new Date().toISOString() };
+  const saved = () => {
+    Object.assign(site, stamp);
+    store.markSaved();
+  };
+  if (!canSaveToFile()) {
+    downloadJson({ ...site, ...stamp }, downloadName);
+    return saved();
+  }
+  try {
+    const handle = (!choose && saveHandle) || (await pickSaveFile(saveHandle?.name || downloadName));
+    if (!handle) return; // cancelled: nothing was saved
+    await writeToHandle(handle, siteText({ ...site, ...stamp }));
+    saveHandle = handle;
+    saved();
+    showMessage(`Saved to ${handle.name}.`, 'info', { timeout: 4000 });
+  } catch (error) {
+    saveHandle = null;
+    showMessage(`The file could not be written (${error.message}). Use Save JSON again to choose a file.`);
+  }
 }
 
 /** Drop the working copy and go back to the published layout, or to empty. */
@@ -219,7 +249,7 @@ async function chooseStartingLayout() {
   const usePublished = () => published && adoptSite(JSON.parse(published.json), publishedName);
   const useWork = () => store.setSite(work.site, work.source || 'Working copy', { dirty: work.dirty, base: work.base ?? null });
   const localActions = [
-    { label: 'Save JSON', run: download },
+    { label: 'Save JSON', run: () => download() },
     { label: 'Discard', run: confirmDiscard },
   ];
 
@@ -666,6 +696,9 @@ function render(state) {
   el.undo.disabled = !state.canUndo;
   el.redo.disabled = !state.canRedo;
   el.download.disabled = !hasLayout;
+  el.download.title = saveHandle
+    ? `Save to ${saveHandle.name} (Shift+click to choose another file)`
+    : 'Save this layout as a JSON file';
   // With a layout on screen the button is put away to keep the bar short; a
   // file dropped on the page still opens, and the empty page has its own button.
   $('open-button').hidden = hasLayout;
@@ -848,7 +881,7 @@ function wireControls() {
   el.undo.addEventListener('click', store.undo);
   el.toggleInventory.addEventListener('click', toggleInventory);
   el.redo.addEventListener('click', store.redo);
-  el.download.addEventListener('click', download);
+  el.download.addEventListener('click', (e) => download(e.shiftKey));
   el.fileInput.addEventListener('change', () => {
     openFile(el.fileInput.files[0]);
     el.fileInput.value = '';
@@ -991,7 +1024,9 @@ function wireControls() {
     e.preventDefault();
     depth = 0;
     el.dropHint.hidden = true;
-    openFile(e.dataTransfer.files[0]);
+    // The handle must be asked for during the drop itself; it lets Save write back to that file.
+    const item = [...(e.dataTransfer.items || [])].find((i) => i.kind === 'file');
+    openFile(e.dataTransfer.files[0], item?.getAsFileSystemHandle?.());
   });
 
   window.addEventListener('pagehide', () => persistTimer && persistNow());
