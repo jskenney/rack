@@ -19,7 +19,7 @@ import { GENERICS } from './model/generics.js';
 import { deviceFace, deviceHeight, fits, isRacked } from './model/placement.js';
 import { emptySite, findIssues, parseSite } from './model/schema.js';
 import { parseQuery, searchDevices } from './model/search.js';
-import { LABEL_FIELDS, cableLabels, deviceLabels, showLabels } from './ui/labels.js';
+import { LABEL_FIELDS, cableLabels, deviceLabels, labelSizes, showLabels } from './ui/labels.js';
 import { powerReport, powerReportCsv, rackReport, rackReportCsv, rackTotals } from './model/report.js';
 import { showReports } from './ui/report.js';
 import { addressCsv, renderNetworkView } from './ui/network.js';
@@ -329,6 +329,27 @@ function labelFields() {
   }
   const list = Array.isArray(stored) ? stored : store.state.config.labelFields;
   return (Array.isArray(list) ? list : []).filter((id) => known.has(id));
+}
+// The label stock on offer and the size last printed on in this browser.
+const LABEL_SIZE_KEY = 'rack:ui:labelSize';
+function labelStock() {
+  let size;
+  try {
+    size = localStorage.getItem(LABEL_SIZE_KEY) || undefined;
+  } catch {
+    // Not remembered: the first size is used.
+  }
+  return {
+    sizes: labelSizes(store.state.config.labelSizes),
+    size,
+    onSize: (id) => {
+      try {
+        localStorage.setItem(LABEL_SIZE_KEY, id);
+      } catch {
+        // Not remembered.
+      }
+    },
+  };
 }
 function setLabelFields(list) {
   try {
@@ -1019,6 +1040,7 @@ const actions = {
     const chosen = labelFields();
     showLabels({
       title: 'Device labels',
+      ...labelStock(),
       labels: deviceLabels(site, devices, chosen),
       fields: { all: LABEL_FIELDS, chosen, build: (list) => deviceLabels(site, devices, list), onChange: setLabelFields },
     });
@@ -1226,7 +1248,7 @@ function render(state) {
       site: shown, config, selected, query,
       onSelect: store.select,
       onExport: () => downloadCsv(scheduleCsv(shown, config), power ? 'power-cables.csv' : 'cables.csv'),
-      onLabels: (ids) => showLabels({ title: 'Cable labels', size: 'small', labels: cableLabels(shown, ids.map((id) => shown.cables.find((c) => c.id === id)).filter(Boolean)) }),
+      onLabels: (ids) => showLabels({ title: 'Cable labels', ...labelStock(), labels: cableLabels(shown, ids.map((id) => shown.cables.find((c) => c.id === id)).filter(Boolean)) }),
       rerender: store.refresh,
       },
     });

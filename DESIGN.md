@@ -1009,6 +1009,19 @@ make and model, MAC, IPMI MAC, role, owner) with a tick box each.
 - Entry points: one device, a multi-selection, a rack, or the devices in view
   (search matches, else the racks shown). Blanks are skipped.
 
+**Label stock.** Labels are made for a label printer (thermal or similar),
+not for sheets.
+
+- Sizes: 2.25 × 1.25 in, 3 × 1 in, 38 × 13 mm, 50 × 25 mm, 70 × 36 mm, plus
+  `labelSizes` from `config.json` (`{label, width, height}` in `in` or `mm`),
+  listed first. The size last used is kept in the browser.
+- Printing sets `@page` to the label's size with no margin and puts each
+  label on its own page, so the printer feeds one label per page.
+- The type size is chosen per label, from 14pt down to 5pt, so that all its
+  lines fit the height and the longest fits the width; a line too long even
+  at 5pt is cut with an ellipsis.
+- Cable labels use the same stock and dialog.
+
 **Reports.** A dialog with two tables, each exportable as CSV, printed alone.
 
 - *Racks:* units, used, free, largest free gap, devices, power draw, power

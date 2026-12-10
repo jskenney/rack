@@ -118,8 +118,12 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   what each device label shows: name, hostname, rack and position, IP address,
   IPMI address, serial number, asset tag, tracking number, make and model, MAC
   addresses, role, owner. The choice is remembered in the browser;
-  `labelFields` in `config.json` sets the site's default. Three sizes; text
-  only.
+  `labelFields` in `config.json` sets the site's default. Text only.
+  Labels are laid out for a label printer: one label per page, the page
+  exactly the label's size (2.25 × 1.25 in, 3 × 1 in, 38 × 13 mm, 50 × 25 mm
+  or 70 × 36 mm; add your own stock with `labelSizes` in `config.json`). The
+  type shrinks so every line fits. In the print window pick the label
+  printer, the matching paper size, no margins and 100% scale.
 - **Reports** (bottom right) lists every rack with units used and free, the
   largest free gap, power draw against the capacity of its PDUs, heat, and
   weight against its limit, then every PDU and UPS with its load and

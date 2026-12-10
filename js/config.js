@@ -73,6 +73,8 @@ export const DEFAULTS = Object.freeze({
   // How many saves the layout's change history keeps (0 turns history off).
   // What a device label shows unless the user ticks otherwise (see LABEL_FIELDS in js/ui/labels.js).
   labelFields: ['name', 'location', 'serial', 'assetTag'],
+  // Extra label stock, listed first: [{ "label": "4 × 2 in", "width": "4in", "height": "2in" }] (in or mm).
+  labelSizes: [],
   historyLimit: 200,
   // How many of the newest saves can be undone from the History dialog (0 = none).
   rollbackDepth: 20,

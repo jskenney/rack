@@ -2493,9 +2493,10 @@ details.inspector-section details.inspector-section {
   text-overflow: ellipsis;
 }
 
-.size-small .label { width: 38mm; height: 13mm; font-size: 6pt; }
-.size-medium .label { width: 50mm; height: 25mm; }
-.size-large .label { width: 70mm; height: 36mm; font-size: 10pt; }
+.label-sheet .label {
+  width: var(--label-w, 2.25in);
+  height: var(--label-h, 1.25in);
+}
 
 #label-print {
   display: none;
@@ -2506,8 +2507,26 @@ details.inspector-section details.inspector-section {
     display: none !important;
   }
 
+  /* One label per page; the page itself is the label (its size is set when Print is pressed). */
   body.printing-labels #label-print {
-    display: flex;
+    display: block;
+  }
+
+  body.printing-labels {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+
+  #label-print .label {
+    border: 0;
+    border-radius: 0;
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  #label-print .label:last-child {
+    break-after: auto;
   }
 }
 

@@ -263,6 +263,7 @@
     "serial",
     "assetTag"
   ],
+  "labelSizes": [],
   "historyLimit": 200,
   "rollbackDepth": 20,
   "links": [

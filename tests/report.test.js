@@ -1,6 +1,6 @@
 import { mergeConfig } from '../js/config.js';
 import { powerReport, rackReport, rackReportCsv, rackTotals } from '../js/model/report.js';
-import { deviceLabels } from '../js/ui/labels.js';
+import { LABEL_SIZES, deviceLabels, fitFontSize, labelSizes } from '../js/ui/labels.js';
 import { equal, test } from './harness.js';
 
 const config = mergeConfig(null).config;
@@ -52,4 +52,16 @@ test('device labels show the fields chosen, skipping what a device lacks', () =>
   ]);
   equal(deviceLabels(s, [web2], ['name', 'hostname', 'ip', 'ipmi', 'serial']), [{ title: 'web-2', lines: [] }]);
   equal(deviceLabels(s, [web1]), [{ title: 'web-1', lines: ['Rack A · U1–2', 'S/N SN1', 'Tag T1'] }]);
+});
+
+test('label stock: site sizes are added when usable, and type shrinks to fit', () => {
+  const sizes = labelSizes([{ label: 'Big', width: '4in', height: '2in' }, { width: '4cm', height: '2in' }, { width: '3in', height: '1in' }]);
+  equal(sizes.slice(0, 3).map((x) => x.id), ['4inx2in', '3inx1in', '2.25x1.25in']);
+  const [wide, tall] = [LABEL_SIZES[1], LABEL_SIZES[0]]; // 3 × 1 in, 2.25 × 1.25 in
+  const five = { title: 'gitlab', lines: ['IP 10.1.2.3', 'IPMI 10.9.2.3', 'S/N SN-GIT2', 'Tag A-0042'] };
+  const one = { title: 'gitlab', lines: [] };
+  equal(fitFontSize(one, tall), 14);
+  equal(fitFontSize(five, tall) > fitFontSize(five, wide), true); // the shorter label needs smaller type
+  equal(fitFontSize(five, wide) * 5.15 * 1.15 <= 72 - 8, true); // and its lines fit one inch
+  equal(fitFontSize({ title: '', lines: ['x'.repeat(200)] }, wide), 5);
 });
