@@ -250,5 +250,10 @@
     "white",
     "grey"
   ],
-  "customFields": []
+  "customFields": [],
+  "api": {
+    "load": "",
+    "save": "",
+    "logon": ""
+  }
 }

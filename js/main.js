@@ -3,6 +3,7 @@
 
 import { mergeConfig } from './config.js';
 import { canSaveToFile, downloadCsv, downloadJson, pickSaveFile, siteText, writeToHandle } from './io/export.js';
+import { apiLoad, apiSave, clearSentToLogon, justSentToLogon, logonUrl, looksLikeLayout, noteSentToLogon } from './io/api.js';
 import { fetchJson, fetchOptionalJson, readJsonFile } from './io/load.js';
 import { findByName, readAddress } from './io/source.js';
 import { clearWorking, loadWorking, saveWorking, setWorkingSource } from './io/working.js';
@@ -53,6 +54,7 @@ let store;
 let published = null; // { json, info: {revision, modified} } when the layout to start from was found
 let publishedName = 'site.json'; // what that layout is called in messages: site.json, or the ?load= value
 let downloadName = 'site.json';
+let api = null; // {save, logon} once the server gave us the layout (config.json "api"); null when files are used
 let loadedByAddress = false;
 
 const INVENTORY_PREF = 'rack:ui:left-panel-hidden';
@@ -204,6 +206,9 @@ let saveHandle = null;
  */
 async function download(choose = false) {
   const { site } = store.state;
+  // With a server behind the page, Save sends the layout there; Shift+click still saves a file.
+  if (api && !choose) return saveToServer();
+  if (api) choose = false;
   const stamp = { revision: (Number.isInteger(site.revision) ? site.revision : 0) + 1, modified: new Date().toISOString() };
   const saved = () => {
     Object.assign(site, stamp);
@@ -224,6 +229,48 @@ async function download(choose = false) {
     saveHandle = null;
     showMessage(`The file could not be written (${error.message}). Use Save JSON again to choose a file.`);
   }
+}
+
+/** Go to the logon page. The logon system brings the user back afterwards. */
+function goToLogon() {
+  const url = logonUrl(api?.logon ?? store.state.config.api.logon, location.href);
+  if (!url) return showMessage('No logon address is set in config.json ("api.logon").');
+  noteSentToLogon();
+  location.assign(url);
+}
+
+let saving = false;
+
+/** Send the layout to the server's save address (config.json "api.save"). */
+async function saveToServer() {
+  if (saving) return;
+  const { site } = store.state;
+  const stamp = { revision: (Number.isInteger(site.revision) ? site.revision : 0) + 1, modified: new Date().toISOString() };
+  const sent = { ...site, ...stamp };
+  saving = true;
+  el.download.disabled = true;
+  const result = await apiSave(api.save, sent);
+  saving = false;
+  el.download.disabled = false;
+  if (result.state === 'saved') {
+    Object.assign(site, stamp);
+    // What the server now holds is the layout to compare local changes against.
+    published = { json: JSON.stringify(sent), info: infoOf(sent) };
+    store.state.base = published.info;
+    store.markSaved();
+    el.messages.replaceChildren(); // earlier "not saved" notices no longer apply
+    return showMessage('Saved to the server.', 'info', { timeout: 4000 });
+  }
+  const keep = { label: 'Save a file', run: () => download(true) };
+  if (result.state === 'logon') {
+    return showMessage('Not saved: you are no longer logged on. Your changes are kept in this browser; log on, then save again.', 'warning',
+      { actions: [{ label: 'Log on', run: goToLogon }, keep] });
+  }
+  if (result.state === 'conflict') {
+    return showMessage('Not saved: the server has a newer copy of this layout than the one you started from. Reload the page to see it; your changes are kept in this browser.', 'warning',
+      { actions: [keep] });
+  }
+  showMessage(`Not saved: ${result.error}. Your changes are kept in this browser.`, 'error', { actions: [keep] });
 }
 
 /** Drop the working copy and go back to the published layout, or to empty. */
@@ -250,7 +297,7 @@ async function chooseStartingLayout() {
   const usePublished = () => published && adoptSite(JSON.parse(published.json), publishedName);
   const useWork = () => store.setSite(work.site, work.source || 'Working copy', { dirty: work.dirty, base: work.base ?? null });
   const localActions = [
-    { label: 'Save JSON', run: () => download() },
+    { label: api ? 'Save' : 'Save JSON', run: () => download() },
     { label: 'Discard', run: confirmDiscard },
   ];
 
@@ -281,7 +328,8 @@ async function chooseStartingLayout() {
   if (work.dirty) {
     useWork();
     return showMessage(
-      published ? 'You have local changes not in the published layout.' : 'You have local changes that have not been saved to a file.',
+      api ? 'You have changes in this browser that are not saved to the server.'
+        : published ? 'You have local changes not in the published layout.' : 'You have local changes that have not been saved to a file.',
       'warning',
       { actions: localActions }
     );
@@ -715,14 +763,19 @@ function render(state) {
   el.source.textContent = source || '';
   el.siteName.title = source ? `Layout name (loaded from ${source})` : 'Layout name';
   el.saveState.hidden = !hasLayout;
-  el.saveState.textContent = dirty ? 'Unsaved local changes' : source === publishedName && published ? 'Published layout' : 'No unsaved changes';
+  el.saveState.textContent = dirty
+    ? (api ? 'Changes not saved to the server' : 'Unsaved local changes')
+    : source === publishedName && published ? (api ? 'Saved on the server' : 'Published layout') : 'No unsaved changes';
   el.saveState.classList.toggle('dirty', dirty);
   el.undo.disabled = !state.canUndo;
   el.redo.disabled = !state.canRedo;
   el.download.disabled = !hasLayout;
-  el.download.title = saveHandle
-    ? `Save to ${saveHandle.name} (Shift+click to choose another file)`
-    : 'Save this layout as a JSON file';
+  el.download.textContent = api ? 'Save' : 'Save JSON';
+  el.download.title = api
+    ? 'Save this layout to the server (Shift+click to save a JSON file instead)'
+    : saveHandle
+      ? `Save to ${saveHandle.name} (Shift+click to choose another file)`
+      : 'Save this layout as a JSON file';
   // With a layout on screen the button is put away to keep the bar short; a
   // file dropped on the page still opens, and the empty page has its own button.
   $('open-button').hidden = hasLayout;
@@ -1134,6 +1187,31 @@ async function start() {
 
   const { config, warnings } = mergeConfig(configResult.status === 'ok' ? configResult.data : null);
   if (address.readOnly) config.readOnly = true;
+
+  // A server to load from and save to (config.json "api"). A ?load= link takes priority.
+  let siteFound = siteResult;
+  let apiWarning = null;
+  if (config.api.load && address.loadGiven === null) {
+    const answer = await apiLoad(config.api.load, (data) => looksLikeLayout(data) && parseSite(data).ok);
+    if (answer.state === 'layout') {
+      clearSentToLogon();
+      siteFound = { status: 'ok', data: answer.data };
+      publishedName = 'the server';
+      setWorkingSource(new URL(config.api.load, location.href).href);
+      loadedByAddress = true;
+      if (config.api.save && !config.readOnly) api = { save: config.api.save, logon: config.api.logon };
+    } else if (answer.state === 'logon') {
+      const url = logonUrl(config.api.logon, location.href);
+      if (url && !justSentToLogon()) {
+        noteSentToLogon();
+        location.replace(url);
+        return; // leaving the page
+      }
+      apiWarning = url
+        ? 'You were sent to log on, but the server still does not provide the layout. Working without the server for now.'
+        : 'The server wants you to log on, but no logon address is set in config.json ("api.logon"). Working without the server for now.';
+    } else apiWarning = answer.warning ?? null;
+  }
   if (config.theme === 'light' || config.theme === 'dark') document.documentElement.dataset.theme = config.theme;
 
   store = createStore(config, { persist: persistSoon });
@@ -1143,10 +1221,13 @@ async function start() {
   if (configResult.status === 'error') showMessage(`${configResult.error} Built-in defaults are in use.`);
   warnings.forEach((w) => showMessage(w, 'warning'));
 
-  if (siteResult.status === 'error') showMessage(siteResult.error);
-  if (siteResult.status === 'ok') {
-    const json = JSON.stringify(siteResult.data);
-    const parsed = parseSite(siteResult.data);
+  if (apiWarning) {
+    showMessage(apiWarning, 'warning', logonUrl(config.api.logon, location.href) ? { actions: [{ label: 'Log on', run: goToLogon }] } : {});
+  }
+  if (siteFound.status === 'error') showMessage(siteFound.error);
+  if (siteFound.status === 'ok') {
+    const json = JSON.stringify(siteFound.data);
+    const parsed = parseSite(siteFound.data);
     if (parsed.ok) published = { json, info: infoOf(parsed.site) };
     else showMessage(`${publishedName} could not be loaded. ${parsed.errors.slice(0, 5).join(' ')}`);
   }

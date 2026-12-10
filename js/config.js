@@ -65,6 +65,10 @@ export const DEFAULTS = Object.freeze({
   powerConnectors: ['C13', 'C14', 'C19', 'C20', 'NEMA 5-15', 'NEMA L6-30'],
   cableColors: ['blue', 'red', 'green', 'yellow', 'orange', 'purple', 'black', 'white', 'grey'],
   customFields: [],
+  // Addresses for keeping the layout on a server. `load` returns the layout,
+  // `save` takes it back by POST, `logon` is where to send someone who is not
+  // logged on. Leave them empty to work with files only.
+  api: { load: '', save: '', logon: '' },
 });
 
 /**
@@ -93,6 +97,11 @@ export function mergeConfig(overrides) {
       continue;
     }
     config[key] = value;
+  }
+  const api = config.api && typeof config.api === 'object' ? config.api : {};
+  config.api = Object.fromEntries(['load', 'save', 'logon'].map((key) => [key, typeof api[key] === 'string' ? api[key].trim() : '']));
+  if (['load', 'save', 'logon'].some((key) => api[key] != null && typeof api[key] !== 'string')) {
+    warnings.push('config.json: the addresses in "api" must be text; the others were ignored.');
   }
   const usable = config.cableKinds.filter((k) => k && typeof k === 'object' && typeof k.label === 'string');
   if (usable.length !== config.cableKinds.length) {

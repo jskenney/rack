@@ -3,6 +3,7 @@ import './model.test.js';
 import './edit.test.js';
 import './cables.test.js';
 import './chassis.test.js';
+import './api.test.js';
 import './detail.test.js';
 import './power.test.js';
 import './examples.test.js';

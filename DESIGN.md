@@ -168,6 +168,36 @@ Other options, which combine with `?load=` or work without it:
 
 Devices and racks are matched by name (ignoring case), then hostname, then id.
 
+### 2.5 Loading from and saving to a server
+
+`config.json` may name three addresses. This page never handles logging on.
+
+```json
+{ "api": { "load": "/api/rack/load", "save": "/api/rack/save", "logon": "/login" } }
+```
+
+| What `load` returns | What happens |
+|---|---|
+| A rack layout | It is used, and **Save** sends the layout to `save` by `POST` as JSON. |
+| 401 or 403, or valid JSON that is not a rack layout | The browser goes to `logon`. The logon system brings the user back. |
+| Anything else: unreachable, 404, not JSON | The feature is off; the page works with files as before. |
+| A 5xx error | The feature is off for now, with a warning. |
+
+- A reply counts as a rack layout if it is an object with a `racks` or
+  `devices` list or a `schema` number, so `{"error": "..."}` does not. An
+  empty new layout is `{"racks": []}`.
+- A tab is sent to `logon` once. If it comes back within a minute and still
+  gets no layout, it stays put and says so, with a "Log on" button, so a
+  failing logon cannot loop.
+- Save is explicit. Any 2xx reply means saved; the layout's `revision` is
+  raised by one and `modified` set on each save. 401 or 403 means the session
+  ended: the changes stay in the browser's working copy and a "Log on" button
+  is offered. 409 is reported as "the server has a newer copy".
+- Shift+click on Save still saves a file.
+- Requests carry the browser's cookies. `config.json` must hold no secrets.
+- `logon` must be an `http(s)` or relative address.
+- A `?load=` link takes priority over `api.load`; `?readonly=1` never saves.
+
 ## 3. Technology
 
 - **HTML, CSS and JavaScript ES modules**, loaded directly by the browser.

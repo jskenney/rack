@@ -92,6 +92,25 @@ Neither file is part of this repository. Examples to copy from are in
 | `site.minimal.example.json` | The least a layout can contain |
 | `config.example.json` | Every config key with its default value |
 
+## Saving to a server
+
+To keep the layout on your own server instead of in files, name three
+addresses in `config.json`:
+
+```json
+{ "api": { "load": "/api/rack/load", "save": "/api/rack/save", "logon": "/login" } }
+```
+
+- If `load` returns a rack layout, it is used and **Save** sends the layout
+  to `save` by `POST` as JSON. Any 2xx reply counts as saved.
+- If `load` returns 401, 403, or JSON that is not a rack layout, the browser
+  goes to `logon`. This program does not log anyone on; your logon system
+  does, and brings the user back.
+- If `load` returns nothing usable, the page works with files as usual.
+- A rack layout is recognised by a `racks` or `devices` list; an empty new
+  layout is `{"racks": []}`.
+- Shift+click on **Save** saves a JSON file instead.
+
 ## Linking to a layout
 
 Other pages can open a specific layout through the address:
