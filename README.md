@@ -99,7 +99,9 @@ Other pages can open a specific layout through the address:
 - `?load=file.json`, `?load=path/to/file.json`, `?load=/path/to/file.json`
 - `?load=path/to/directory/` loads `site.json` from that directory
 - `?load=https://host/api/layout` loads whatever JSON that address returns
-- `?racks=107,114` shows just those racks in the rack view
+- `?rack=114,108,107` (or `?racks=`) shows just those racks in the rack view
+- `?room=Hall` shows every rack in that room; `?room=Hall&rack=114,108` shows
+  those racks of that room
 - `?readonly=1` hides the editing controls
 - `?view=explorer&device=web-01`, `?view=cables`, `?rack=A1`, `?device=web-01`
 

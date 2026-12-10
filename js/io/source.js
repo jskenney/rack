@@ -4,7 +4,7 @@
 //   ?load=/path/to/file.json   from the web root
 //   ?load=path/to/directory/   site.json in that directory
 //   ?load=https://host/a/b/c   whatever that address returns
-// plus ?readonly=1, ?view=, ?device=, ?rack= and ?racks=a,b,c.
+// plus ?readonly=1, ?view=, ?device=, ?rack=, ?racks=a,b,c and ?room=.
 
 const DEFAULT_FILE = 'site.json';
 
@@ -51,14 +51,20 @@ export function readAddress(pageUrl) {
   const params = new URL(pageUrl).searchParams;
   const flag = (name) => params.has(name) && !/^(0|false|no|off)$/i.test(params.get(name));
   const view = (params.get('view') || '').toLowerCase();
+  const list = (text) => (text || '').split(',').map((x) => x.trim()).filter(Boolean);
+  // ?rack= with several names, or with ?room=, means "show these racks"; one
+  // name by itself selects that rack among all the others.
+  const rackNames = list(params.get('rack'));
+  const several = rackNames.length > 1 || (params.has('room') && rackNames.length > 0);
   return {
     load: resolveLoad(params.get('load'), pageUrl),
     loadGiven: params.get('load'),
     readOnly: flag('readonly'),
     view: ['racks', 'cables', 'explorer'].includes(view) ? view : null,
     device: params.get('device'),
-    rack: params.get('rack'),
-    racks: (params.get('racks') || '').split(',').map((x) => x.trim()).filter(Boolean),
+    rack: several ? null : params.get('rack'),
+    racks: [...list(params.get('racks')), ...(several ? rackNames : [])],
+    room: params.get('room'),
   };
 }
 

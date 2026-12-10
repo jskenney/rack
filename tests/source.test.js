@@ -45,3 +45,13 @@ test('address: ?racks= names several racks to show together', () => {
   equal(readAddress('https://h/app/?racks=107,%20114,,A1').racks, ['107', '114', 'A1']);
   equal(readAddress('https://h/app/').racks, []);
 });
+
+test('address: ?room= and a list in ?rack= choose racks to show', () => {
+  const a = readAddress('https://h/app/?room=a&rack=114,108,107');
+  equal([a.room, a.racks, a.rack], ['a', ['114', '108', '107'], null]);
+  const b = readAddress('https://h/app/?room=Hall&rack=114');
+  equal([b.racks, b.rack], [['114'], null], 'with a room, one rack is still a set');
+  const c = readAddress('https://h/app/?rack=114');
+  equal([c.racks, c.rack, c.room], [[], '114', null], 'one rack alone is selected among the rest');
+  equal(readAddress('https://h/app/?room=Hall').racks, []);
+});

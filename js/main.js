@@ -1093,11 +1093,18 @@ async function loadFromAddress({ load, loadGiven }) {
 }
 
 /** Apply ?view=, ?device= and ?rack= once the layout is in place. */
-function openFromAddress({ view, device, rack, racks }) {
+function openFromAddress({ view, device, rack, racks, room }) {
   const { site } = store.state;
-  if (racks.length) {
-    const found = racks.map((name) => findByName(site.racks, name) || (warn(`No rack is named "${name}".`), null)).filter(Boolean);
+  // ?room= narrows to one room: all of its racks, or those of them named.
+  const foundRoom = room ? findByName(site.rooms || [], room) : null;
+  if (room && !foundRoom) warn(`No room is named "${room}".`);
+  const rowIds = new Set((foundRoom?.rows || []).map((r) => r.id));
+  const pool = foundRoom ? site.racks.filter((r) => rowIds.has(r.row)) : site.racks;
+  if (racks.length || foundRoom) {
+    const missing = (name) => warn(`No rack is named "${name}"${foundRoom ? ` in ${foundRoom.name}` : ''}.`);
+    const found = racks.length ? racks.map((name) => findByName(pool, name) || (missing(name), null)).filter(Boolean) : pool;
     if (found.length) store.set({ scope: { racks: found.map((r) => r.id) }, picked: found.map((r) => r.id) });
+    else if (foundRoom && !racks.length) warn(`${foundRoom.name} has no racks.`);
   }
   const foundDevice = device ? findByName(site.devices, device) : null;
   const foundRack = rack ? findByName(site.racks, rack) : null;
