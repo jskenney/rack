@@ -3396,3 +3396,23 @@ details.inspector-section details.inspector-section {
   gap: 6px;
   margin-top: 12px;
 }
+
+/* The left panel's buttons use smaller type so more of each name shows. */
+#inventory .chip {
+  gap: 5px;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+#inventory .chip .swatch.line {
+  width: 12px;
+}
+
+#inventory .with-action .small,
+#inventory .chip-tag {
+  font-size: 10.5px;
+}
+
+#inventory .with-action .small {
+  padding: 2px 6px;
+}

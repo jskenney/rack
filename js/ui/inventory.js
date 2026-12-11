@@ -9,6 +9,10 @@ import { h } from './dom.js';
 const swatch = (config, device) =>
   h('span', { class: 'swatch', style: `background:${kindOf(config, device).color}` });
 
+/** What hovering a template shows: its name, then its make and model. */
+const templateTip = (item) =>
+  [item.label, `Manufacturer: ${item.proto.manufacturer || '—'}`, `Model: ${item.proto.model || '—'}`].join('\n');
+
 /**
  * @param {{site: object, config: object, selected: object|null, editable: boolean,
  *          palette: {label: string, proto: object, templateId?: string}[],
@@ -26,7 +30,7 @@ export function renderInventory(container, {
     h(
       'li',
       { class: item.templateId ? 'with-action' : '' },
-      h('button', { type: 'button', class: 'chip', 'data-drag-generic': i, onclick: () => onAdd(item.proto) },
+      h('button', { type: 'button', class: 'chip', 'data-drag-generic': i, title: item.templateId ? templateTip(item) : item.label, onclick: () => onAdd(item.proto) },
         swatch(config, item.proto), h('span', { class: 'chip-label', text: item.label })),
       item.library
         ? h('span', { class: 'hint chip-tag', text: 'library', title: 'From the template library. It is copied into this layout when you first use it.' })
@@ -52,7 +56,7 @@ export function renderInventory(container, {
         h('ul', { class: 'plain-list' }, cableKinds.map((kind) => {
           const active = activeKind === kind;
           return h('li', null, h('button', {
-            type: 'button', class: `chip${active ? ' active' : ''}`, 'aria-pressed': String(active),
+            type: 'button', class: `chip${active ? ' active' : ''}`, 'aria-pressed': String(active), title: kind.label,
             onclick: () => onCable(active ? null : kind),
           }, h('span', { class: 'swatch line', style: `background:${cableColor(kind)}` }), h('span', { class: 'chip-label', text: kind.label })));
         })),
@@ -75,7 +79,7 @@ export function renderInventory(container, {
             h('li', null, h('button', {
               type: 'button',
               class: `chip${selected?.type === 'device' && selected.id === d.id ? ' selected' : ''}`,
-              'data-drag-device': editable ? d.id : null,
+              'data-drag-device': editable ? d.id : null, title: d.name,
               onclick: () => onSelect({ type: 'device', id: d.id }),
             }, swatch(config, d), h('span', { class: 'chip-label', text: d.name })))
           )
