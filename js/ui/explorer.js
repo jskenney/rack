@@ -177,20 +177,53 @@ function attach(canvas, origin, cable, nthA, nthB) {
   if (!ea || !eb) return null;
   const ra = ea.getBoundingClientRect();
   const rb = eb.getBoundingClientRect();
-  const point = (r, end, nth, dir) => ({
-    // Cables without a port share one socket and are spread along it.
-    x: r.left - origin.left + (end.port ? r.width / 2 : Math.min(12 + nth * 14, r.width - 8)),
-    y: (dir > 0 ? r.bottom : r.top) - origin.top,
-    dir,
-  });
+  const point = (el, r, end, nth, dir, towardX) => {
+    const at = {
+      // Cables without a port share one socket and are spread along it.
+      x: r.left - origin.left + (end.port ? r.width / 2 : Math.min(12 + nth * 14, r.width - 8)),
+      y: (dir > 0 ? r.bottom : r.top) - origin.top,
+      dir,
+    };
+    // Other ports of the same device that lie straight ahead: step sideways
+    // into the gap between two columns of ports and run along it until past
+    // them, so the cable does not cross a port (DESIGN.md 5.6.2).
+    if (end.port) {
+      const mid = r.left + r.width / 2;
+      let past = null;
+      for (const other of el.closest('.x-card')?.querySelectorAll('.x-plate .x-socket') ?? []) {
+        if (other === el) continue;
+        const o = other.getBoundingClientRect();
+        if (o.left > mid || o.right < mid) continue;
+        if (dir > 0 ? o.top < r.bottom : o.bottom > r.top) continue;
+        const edge = dir > 0 ? o.bottom : o.top;
+        past = past === null ? edge : dir > 0 ? Math.max(past, edge) : Math.min(past, edge);
+      }
+      if (past !== null) {
+        // Just inside its own side of the gap, so a neighbour stepping the other way runs beside it.
+        const gx = (towardX >= mid ? r.right + 0.75 : r.left - 0.75) - origin.left;
+        at.via = [{ x: at.x, y: at.y + dir * 6 }, { x: gx, y: at.y + dir * 6 }];
+        at.free = { x: gx, y: past - origin.top + dir * 5 };
+      }
+    }
+    return at;
+  };
   const aBelow = ra.top > rb.top + 4;
   const bBelow = rb.top > ra.top + 4;
-  return [point(ra, cable.a, nthA, bBelow ? 1 : -1), point(rb, cable.b, nthB, aBelow ? 1 : -1)];
+  return [
+    point(ea, ra, cable.a, nthA, bBelow ? 1 : -1, rb.left + rb.width / 2),
+    point(eb, rb, cable.b, nthB, aBelow ? 1 : -1, ra.left + ra.width / 2),
+  ];
 }
 
 function curve(a, b) {
-  const reach = Math.max(28, Math.min(Math.hypot(b.x - a.x, b.y - a.y) * 0.45, 170));
-  return `M${a.x} ${a.y} C${a.x} ${a.y + a.dir * reach} ${b.x} ${b.y + b.dir * reach} ${b.x} ${b.y}`;
+  // Each end may first run clear of its own device's ports (`via`, then `free`).
+  const fa = a.free || a;
+  const fb = b.free || b;
+  const line = (points) => points.map((p) => `L${p.x} ${p.y}`).join(' ');
+  const reach = Math.max(28, Math.min(Math.hypot(fb.x - fa.x, fb.y - fa.y) * 0.45, 170));
+  return `M${a.x} ${a.y} ${a.free ? `${line(a.via)} L${fa.x} ${fa.y} ` : ''}`
+    + `C${fa.x} ${fa.y + a.dir * reach} ${fb.x} ${fb.y + b.dir * reach} ${fb.x} ${fb.y}`
+    + (b.free ? ` ${line([...b.via].reverse())} L${b.x} ${b.y}` : '');
 }
 
 function drawLinks(canvas, { site, cables, litCables }) {

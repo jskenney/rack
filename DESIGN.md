@@ -722,6 +722,13 @@ them", filtered by kind, not against network ports specifically, so the
 Drawing individual ports is built for the explorer and reused by the rack
 view at high zoom (section 5.2).
 
+**Keeping cables off ports.** A cable leaves the edge of its port that faces
+the other end. When other ports of the same device lie straight ahead (the
+lower row of a two-row block, or a block further down), the cable steps
+sideways into the gap between two columns of ports, towards the other end,
+and runs along that gap until it is past them, then curves away. Ports of
+other devices on the screen are not avoided; arranging the cards does that.
+
 ### 5.7 Floor view
 
 For sites larger than fit on screen as elevations.
