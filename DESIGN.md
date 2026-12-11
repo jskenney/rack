@@ -1002,11 +1002,14 @@ if the save added it.
 
 ### 5.26 Import and Export dialogs
 
-**Import.** One status-bar button opens a dialog that names the three kinds
+**Import.** One status-bar button opens a dialog that names the four kinds
 of file and takes one, chosen or dropped on the dialog. A file dropped
 anywhere else on the page goes the same way. The file decides what happens:
 
-- `.csv`: devices are added or updated (section 5.11), after a preview.
+- `.csv` whose columns include From and To (and no Name or Serial): cables
+  are added, updated or moved (section 5.27), after a preview.
+- any other `.csv`: devices are added or updated (section 5.11), after a
+  preview.
 - JSON with `racks` or `devices`: a layout; it replaces the one on screen,
   after asking when there are unsaved changes.
 - other JSON with a `templates` list (or a bare list): its templates are
@@ -1017,10 +1020,39 @@ anywhere else on the page goes the same way. The file decides what happens:
 (devices, cables, addresses, rack capacity, power sources), each with a line
 saying what a row is. The fields of the chosen kind are tick boxes; the file
 holds only the ticked columns, in their usual order. Ticks are remembered per
-kind under `rack:ui:exportFields`. The exports in the Cables view and the
-Reports dialog remain, with every field.
+kind under `rack:ui:exportFields`. The Export buttons in the Cables view
+(cables, addresses) and the Reports dialog (racks, power sources) open the
+same dialog for that one kind, without the list of kinds, and share its
+remembered ticks. The Cables view exports the layer shown, network or power.
 
 **Templates** in the status bar opens `template.html`.
+
+### 5.27 Importing cables from CSV
+
+The columns are the ones the Cables export writes. Only `From` and `To` are
+required; `From port`, `To port`, `Label`, `Label at from`, `Label at to`,
+`Type`, `Colour`, `Length`, `Breakout` and `Notes` are read when present.
+`Full run` and `Estimated length (m)` are worked out, so they are ignored.
+
+- **Devices** are found by name, else hostname, ignoring case. A name that
+  matches no device, or more than one, skips the row. Devices are never
+  created by a cable import.
+- **Ports** are found by their name on the device. `12 (rear)` is the rear of
+  a patch-panel port. An empty port cell means no specific port. A named port
+  the device does not have skips the row; ports are never added. Where a
+  network port and a power inlet share a name, the pair of one kind is used.
+- **A row whose two ends are a cable already there** (either way round)
+  updates that cable's details. Empty cells change nothing, so an export
+  imports back as updates only.
+- **A row whose label belongs to exactly one cable and one row** but whose
+  ends differ moves that cable to the row's ends, if they are free.
+- **Any other row adds a cable.** A port that already holds a cable skips the
+  row. `Leg 2 of 4` in `Breakout` makes the cable a leg of the breakout at its
+  `From` port.
+- `Type` is free text; `Colour` must be one of `cableColors` or `#rrggbb`.
+
+A trial run on a copy produces the preview: counts added, updated and moved,
+and a note per row that could not be used. One undo reverses the import.
 
 ### 5.25 Template library, template designer and starting over
 

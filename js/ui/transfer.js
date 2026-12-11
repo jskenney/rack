@@ -64,8 +64,9 @@ export function pickColumns(rows, fields) {
  * @param {Record<string, string[]>} o.chosen fields ticked last time, by set id
  * @param {(setId: string, fields: string[]) => void} o.onChoice
  * @param {(rows: any[][], filename: string) => void} o.onDownload
+ * @param {string} [o.title] with a single set, the set chooser is left out
  */
-export function showExport({ sets, chosen = {}, onChoice, onDownload }) {
+export function showExport({ sets, chosen = {}, onChoice, onDownload, title = 'Export' }) {
   let current = sets[0];
   const data = new Map(); // set id → rows, worked out when first shown
   const rowsOf = (set) => {
@@ -84,8 +85,8 @@ export function showExport({ sets, chosen = {}, onChoice, onDownload }) {
   const body = h('div');
   const download = h('button', { type: 'button', class: 'primary' });
   const dialog = h('dialog', { class: 'dialog transfer-dialog export-dialog' },
-    h('h2', { text: 'Export' }),
-    h('p', { text: 'Choose what to save as a CSV file for a spreadsheet, then the fields you want in it.' }),
+    h('h2', { text: title }),
+    h('p', { text: sets.length > 1 ? 'Choose what to save as a CSV file for a spreadsheet, then the fields you want in it.' : `${sets[0].text} Tick the fields you want in the CSV file.` }),
     body,
     h('div', { class: 'dialog-actions' }, h('button', { type: 'button', text: 'Close', onclick: () => dialog.close() }), download));
 
@@ -109,8 +110,8 @@ export function showExport({ sets, chosen = {}, onChoice, onDownload }) {
       if (on) all.forEach((f) => fields.add(f));
       render();
     };
-    body.replaceChildren(
-      h('div', { class: 'export-sets', role: 'radiogroup', 'aria-label': 'What to export' }, sets.map((set) => {
+    body.replaceChildren(...[
+      sets.length < 2 ? null : h('div', { class: 'export-sets', role: 'radiogroup', 'aria-label': 'What to export' }, sets.map((set) => {
         const radio = h('input', { type: 'radio', name: 'export-set', value: set.id, checked: set === current });
         radio.addEventListener('change', () => { current = set; render(); });
         return h('label', { class: `export-set${set === current ? ' selected' : ''}` }, radio,
@@ -120,7 +121,7 @@ export function showExport({ sets, chosen = {}, onChoice, onDownload }) {
         h('strong', { text: 'Fields' }),
         h('button', { type: 'button', class: 'small', text: 'All', onclick: () => setAll(true) }),
         h('button', { type: 'button', class: 'small', text: 'None', onclick: () => setAll(false) })),
-      h('div', { class: 'export-fields' }, boxes));
+      h('div', { class: 'export-fields' }, boxes)].filter(Boolean));
     update();
   }
   download.addEventListener('click', () => {

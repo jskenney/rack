@@ -40,7 +40,14 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
 - Patch-panel ports take one cable on the front and one on the rear; selecting
   any cable in a run highlights the whole run end to end.
 - The **Cables** view lists every cable, sortable and searchable, with a CSV
-  export.
+  export of the fields you tick.
+- **Cables from a CSV:** Import also reads a cable list. It needs `From` and
+  `To` columns naming devices in the layout; `From port`, `To port`, `Label`,
+  `Type`, `Colour`, `Length` and `Notes` are read when present. A row for a
+  cable that is already there updates it, so the Cables export can be edited
+  and imported back; a row whose label matches one existing cable but names
+  other ports moves that cable. Rows that cannot be used are listed before
+  anything changes.
 - The **Floor** view shows each room as a grid of rack spaces. **Add room**
   makes a 10 × 4 room; change **Size** to any width and depth. Drag a rack to
   any free space and it snaps there; spaces left empty are floor to walk on.
@@ -79,8 +86,8 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
 - **Import** (bottom right) opens a dialog that lists what can be brought
   in and takes one file, chosen with its button or dropped on it: a
   **templates JSON** adds its templates to this layout's, a **layout JSON**
-  replaces the layout on screen, and a **CSV** adds or updates devices from
-  a spreadsheet. Each asks before changing anything, and dropping a file
+  replaces the layout on screen, and a **CSV** adds or updates devices, or
+  cables, from a spreadsheet. Each asks before changing anything, and dropping a file
   anywhere on the page does the same. A CSV may hold any of the columns
   **Export** writes for devices; only `Name` or `Serial` is required. A row updates the device with
   the same serial, else the only device with the same name, else adds one.
@@ -196,7 +203,8 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   `{assetTag}`), and one-off links in a device's **Links** section.
 - **Export** (bottom right) saves devices, cables, addresses, rack capacity
   or power sources as a CSV file: pick one, tick the fields you want, and
-  download. The fields ticked are remembered per kind in the browser.
+  download. The fields ticked are remembered per kind in the browser. The
+  Export buttons in the Cables view and in Reports open the same picker.
 - **Templates** (bottom right) opens the template designer.
 - **Print** is at the bottom right; **Save as SVG** is in
   a rack's details. The **Issues** list at the bottom links to each problem.

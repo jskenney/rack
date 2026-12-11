@@ -40,6 +40,7 @@ import { renderInventory } from './ui/inventory.js';
 import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from './ui/racks.js';
 import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
+import { importCables, looksLikeCables } from './model/cable-import.js';
 import { importDevices, parseCsv } from './model/import.js';
 import { applyBefore, beforeOf, canRestoreBefore, describeChanges, restoreBefore, withHistoryEntry } from './model/history.js';
 import { showHistory } from './ui/history.js';
@@ -197,10 +198,32 @@ async function okToReplace(incoming) {
 const isCsv = (file) => /\.(csv|tsv)$/i.test(file.name) || file.type === 'text/csv';
 
 /** Add or update devices from a CSV file, after showing what it would do. */
+async function importCableRows(file, rows) {
+  const config = store.state.config;
+  if (!store.state.site) return showMessage(`${file.name} is a list of cables, and there is no layout to add them to yet.`);
+  // A trial run on a copy says what would happen before anything changes.
+  const trial = importCables(structuredClone(store.state.site), config, rows);
+  if (trial.error) return showMessage(`${file.name}: ${trial.error}`);
+  const details = [...trial.notes.slice(0, 12), trial.notes.length > 12 ? `…and ${trial.notes.length - 12} more notes` : null].filter(Boolean);
+  if (!trial.created && !trial.updated && !trial.moved) {
+    return ask({ title: `Nothing to import from ${file.name}`, text: 'No row could be used as a cable.', details, actions: [{ label: 'Close', value: false }] });
+  }
+  const ok = await ask({
+    title: `Import ${file.name}?`,
+    text: `Adds ${plural(trial.created, 'cable')}, updates ${trial.updated} and moves ${trial.moved} to other ports. Empty cells leave what is recorded alone. One undo reverses the whole import.`,
+    details,
+    actions: [{ label: 'Cancel', value: false }, { label: 'Import', value: true }],
+  });
+  if (!ok) return;
+  store.change((site) => { importCables(site, config, rows); });
+  showMessage(`Imported ${file.name}: ${trial.created} added, ${trial.updated} updated, ${trial.moved} moved.`, 'info', { timeout: 6000 });
+}
+
 async function importCsvFile(file) {
   if (store.state.config.readOnly) return showMessage('This page is read-only, so nothing can be imported.');
   const rows = parseCsv(await file.text());
   const config = store.state.config;
+  if (looksLikeCables(rows[0])) return importCableRows(file, rows);
   // A trial run on a copy says what would happen before anything changes.
   const trial = importDevices(structuredClone(store.state.site || emptySite()), config, rows);
   if (trial.error) return showMessage(`${file.name}: ${trial.error}`);
@@ -423,8 +446,8 @@ function openReports() {
     name: site.name || 'Rack layout', racks, totals: rackTotals(racks), power,
     onPickRack: (id) => go({ type: 'rack', id }),
     onPickDevice: (id) => go({ type: 'device', id }),
-    onExportRacks: () => downloadCsv(rackReportCsv(racks), 'rack-capacity.csv'),
-    onExportPower: () => downloadCsv(powerReportCsv(power), 'power-capacity.csv'),
+    onExportRacks: () => exportOne('racks', site, 'Export rack capacity'),
+    onExportPower: () => exportOne('power', site, 'Export power sources'),
   });
 }
 
@@ -1339,12 +1362,14 @@ function render(state) {
         setTab: (netTab) => store.set({ netTab }),
         setPath: (path) => store.set({ path: { from: path.from || '', to: path.to || '' } }),
         showDevice: (id) => { store.set({ view: 'racks', scope: null }); store.select({ type: 'device', id }); },
-        exportAddresses: () => downloadCsv(addressCsv(shown), 'addresses.csv'),
+        exportAddresses: () => exportOne('addresses', shown, 'Export addresses'),
       },
       schedule: {
       site: shown, config, selected, query,
       onSelect: store.select,
-      onExport: () => downloadCsv(scheduleCsv(shown, config), power ? 'power-cables.csv' : 'cables.csv'),
+      onExport: () => exportOne('cables', shown, power ? 'Export power cables' : 'Export cables', power
+        ? { filename: 'power-cables.csv', text: 'One row per power cable shown.' }
+        : { text: 'One row per network cable shown. Import reads this file back in.' }),
       onLabels: (ids) => showLabels({ title: 'Cable labels', ...labelStock(), labels: cableLabels(shown, ids.map((id) => shown.cables.find((c) => c.id === id)).filter(Boolean)) }),
       rerender: store.refresh,
       },
@@ -1448,6 +1473,42 @@ function printPage() {
 
 // ---- wiring --------------------------------------------------------------
 
+/** The CSV exports, each with its rows worked out when it is first shown. */
+function exportSets(site, config) {
+  return [
+    { id: 'devices', label: 'Devices', filename: 'devices.csv', rows: () => inventoryRows(site, config),
+      text: 'One row per device: where it is, its identity, hardware, ports and addresses. Import reads this file back in.' },
+    { id: 'cables', label: 'Cables', filename: 'cables.csv', rows: () => scheduleCsv(site, config),
+      text: 'One row per cable, network and power: both ends, label, type, colour and length. Import reads this file back in.' },
+    { id: 'addresses', label: 'Addresses', filename: 'addresses.csv', rows: () => addressCsv(site),
+      text: 'One row per port that records an IP address, with its network, VLAN and MAC.' },
+    { id: 'racks', label: 'Rack capacity', filename: 'rack-capacity.csv', rows: () => rackReportCsv(rackReport(site, config)),
+      text: 'One row per rack: units used and free, power draw and headroom, heat and weight.' },
+    { id: 'power', label: 'Power sources', filename: 'power-capacity.csv', rows: () => powerReportCsv(powerReport(site)),
+      text: 'One row per PDU and UPS: outlets used, load, capacity and headroom.' },
+  ];
+}
+
+/** The Export dialog: every set, or the ones named. The fields ticked are remembered per set. */
+function openExport(sets, title) {
+  let chosen = {};
+  try { chosen = JSON.parse(localStorage.getItem(EXPORT_FIELDS_KEY) ?? '{}') || {}; } catch { /* start with every field */ }
+  showExport({
+    sets, title, chosen,
+    onChoice: (id, fields) => {
+      chosen[id] = fields;
+      try { localStorage.setItem(EXPORT_FIELDS_KEY, JSON.stringify(chosen)); } catch { /* not remembered */ }
+    },
+    onDownload: (rows, filename) => downloadCsv(rows, filename),
+  });
+}
+
+/** One export, for the Export buttons inside a view; `over` replaces parts of the set. */
+function exportOne(id, site, title, over = {}) {
+  const set = exportSets(site, store.state.config).find((s) => s.id === id);
+  openExport([{ ...set, ...over }], title);
+}
+
 function wireControls() {
   $('open-button').addEventListener('click', () => el.fileInput.click());
   $('empty-open').addEventListener('click', () => el.fileInput.click());
@@ -1478,31 +1539,7 @@ function wireControls() {
     const face = e.target.closest('button')?.dataset.face;
     if (face) store.set({ face });
   });
-  $('export-devices').addEventListener('click', () => {
-    const { site, config } = store.state;
-    let chosen = {};
-    try { chosen = JSON.parse(localStorage.getItem(EXPORT_FIELDS_KEY) ?? '{}') || {}; } catch { /* start with every field */ }
-    showExport({
-      chosen,
-      onChoice: (id, fields) => {
-        chosen[id] = fields;
-        try { localStorage.setItem(EXPORT_FIELDS_KEY, JSON.stringify(chosen)); } catch { /* not remembered */ }
-      },
-      onDownload: (rows, filename) => downloadCsv(rows, filename),
-      sets: [
-        { id: 'devices', label: 'Devices', filename: 'devices.csv', rows: () => inventoryRows(site, config),
-          text: 'One row per device: where it is, its identity, hardware, ports and addresses. Import reads this file back in.' },
-        { id: 'cables', label: 'Cables', filename: 'cables.csv', rows: () => scheduleCsv(site, config),
-          text: 'One row per cable, network and power: both ends, label, type, colour and length.' },
-        { id: 'addresses', label: 'Addresses', filename: 'addresses.csv', rows: () => addressCsv(site),
-          text: 'One row per port that records an IP address, with its network, VLAN and MAC.' },
-        { id: 'racks', label: 'Rack capacity', filename: 'rack-capacity.csv', rows: () => rackReportCsv(rackReport(site, config)),
-          text: 'One row per rack: units used and free, power draw and headroom, heat and weight.' },
-        { id: 'power', label: 'Power sources', filename: 'power-capacity.csv', rows: () => powerReportCsv(powerReport(site)),
-          text: 'One row per PDU and UPS: outlets used, load, capacity and headroom.' },
-      ],
-    });
-  });
+  $('export-devices').addEventListener('click', () => openExport(exportSets(store.state.site, store.state.config)));
   $('templates-page').addEventListener('click', () => {
     persistNow(); // unsaved changes are kept in this browser and are here on return
     location.assign('template.html');
@@ -1535,6 +1572,7 @@ function wireControls() {
     onFile: openFile,
     kinds: [
       { title: 'Devices — a CSV file', text: 'Adds devices, or updates those with the same serial or name. Only Name or Serial is required; any column Export writes for devices is read, plus IP, IPMI IP, MAC, CPU, RAM, Storage and others. Columns it does not know are kept as extra fields.' },
+      { title: 'Cables — a CSV file', text: 'Needs From and To columns naming devices already in the layout; From port, To port, Label, Type, Colour, Length and Notes are read when present. A row for a cable that is already there updates it, so the Cables export can be edited and read back.' },
       { title: 'Templates — a JSON file', text: 'A templates.json from the template designer. Its templates are added to this layout’s templates; one already here is replaced.' },
       { title: 'A whole layout — a JSON file', text: 'A layout saved from this page. It replaces the layout on screen, after asking if you have unsaved changes.' },
     ],

@@ -1,6 +1,7 @@
 import { tests } from './harness.js';
 import './model.test.js';
 import './edit.test.js';
+import './cable-import.test.js';
 import './cables.test.js';
 import './convenience.test.js';
 import './chassis.test.js';
