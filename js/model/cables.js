@@ -3,7 +3,7 @@
 // `side` ("front" or "rear") applies only to pass-through patch-panel ports.
 
 import { newId } from './ids.js';
-import { addPort, expandPorts } from './ports.js';
+import { addPort, expandPorts, isCage } from './ports.js';
 
 const find = (list, id) => list.find((item) => item.id === id);
 
@@ -81,6 +81,42 @@ export function mismatch(site, config, cable) {
   const b = portOf(site, cable.b);
   if (!a || !b || connectorsCompatible(config, a.connector, b.connector)) return null;
   return `${a.connector} is cabled to ${b.connector}`;
+}
+
+/**
+ * The first free, empty cage on a device that could take a transceiver for a
+ * cable of `kind` (a copper or fibre cable arriving at a switch that has only
+ * SFP-style ports left): same speed first, then any. Null when the cable is
+ * itself for a cage, or no empty cage is free.
+ * @returns {{end: object, fit: string}|null} the socket, and the connector to fit in it
+ */
+export function pickEmptyCage(site, config, device, kind = {}, exclude = null) {
+  if (!kind.connector || isCage(kind.connector) || kind.power) return null;
+  const ports = new Map(expandPorts(device).map((p) => [p.id, p]));
+  const free = socketChoices(site, device)
+    .filter((c) => !c.taken && !(exclude && sameSocket(site, c.end, exclude)))
+    .map((c) => ({ ...c, port: ports.get(c.end.port) }))
+    .filter((c) => c.port && isCage(c.port.cage) && !c.port.xcvr && (c.port.role === 'data' || c.port.role === 'uplink') && c.end.side !== 'rear');
+  const found = free.find((c) => !kind.speed || !c.port.speed || c.port.speed === kind.speed) ?? free[0];
+  return found ? { end: found.end, fit: kind.connector } : null;
+}
+
+/**
+ * When a mismatched cable would be put right by a transceiver, which one:
+ * the end that is an empty cage, and the connector of the other end. Null
+ * when neither end is an empty cage or the other end is a cage too.
+ * @returns {{end: 'a'|'b', device: string, port: string, name: string, connector: string}|null}
+ */
+export function transceiverFix(site, config, cable) {
+  if (!mismatch(site, config, cable)) return null;
+  for (const [end, other] of [['a', 'b'], ['b', 'a']]) {
+    const port = portOf(site, cable[end]);
+    const far = portOf(site, cable[other]);
+    if (port && far && isCage(port.connector) && !port.xcvr && far.connector && !isCage(far.connector)) {
+      return { end, device: cable[end].device, port: port.id, name: endLabel(site, cable[end]), connector: far.connector };
+    }
+  }
+  return null;
 }
 
 function cleanEnd(site, end) {

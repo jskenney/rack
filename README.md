@@ -55,6 +55,15 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   faceplate (rows, numbering, side, order). The small picture there, the
   explorer and the rack view at 140% zoom or more all show ports in that
   layout, with IPMI and other special ports coloured.
+- **Transceivers:** an SFP, SFP+, SFP28 or QSFP port can be marked as holding
+  a transceiver, such as SFP+ to RJ45. In the device's Ports section, the
+  **Modules** line sets every port of a block at once, and **Per-port
+  details** has a Transceiver column for single ports. A port with a
+  transceiver takes the cable the transceiver presents, so a copper cable to
+  it is not a mismatch. Drawing a copper cable to a switch that has only
+  empty cages left fits a transceiver in the next free one and tells you; a
+  mismatched cable's details offer **Fit a transceiver** as a one-click fix.
+  Ports with one are marked with a corner notch; search `has:transceiver`.
 - **Import CSV** (bottom right, or drop a `.csv` file on the page) adds or
   updates devices from a spreadsheet. It reads the columns **Devices CSV**
   writes; only `Name` or `Serial` is required. A row updates the device with

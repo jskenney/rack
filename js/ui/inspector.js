@@ -12,13 +12,16 @@ import {
   portGroupBlockers, removeRack, removeTemplate, saveAsTemplate, setOrDelete, unrackDevice,
 } from '../model/edit.js';
 import {
-  breakoutLegs, cableAt, endFromKey, endKey, endLabel, mismatch, portOf, removeBreakout, removeCable, setCableEnd, socketChoices,
+  breakoutLegs, cableAt, endFromKey, endKey, endLabel, mismatch, portOf, removeBreakout, removeCable, setCableEnd, socketChoices, transceiverFix,
 } from '../model/cables.js';
 import { newId } from '../model/ids.js';
 import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
 import { deviceFace, deviceHeight, isRacked, isZeroU, rackHeight } from '../model/placement.js';
 import { btuPerHour, feedsOf, formatWatts, isPowerCable, isPowerSource, loadOf, rackWatts, rackWeight } from '../model/power.js';
-import { groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, SINGLE_PORT_ROLES, describePortGroups, expandPorts, parsePortShorthand } from '../model/ports.js';
+import {
+  groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, SINGLE_PORT_ROLES, connectorText, describePortGroups, expandPorts, isCage,
+  parsePortShorthand, setTransceiver, transceiverChoices, transceiverCounts,
+} from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
 import { cableColor } from './cables.js';
 import { moveRack, rowList, rowName } from '../model/rooms.js';
@@ -333,8 +336,8 @@ export function faceplate(device, site) {
             const cabled = site && cableAt(site, { device: device.id, port: port.id });
             const special = port.role !== 'data';
             return h('span', {
-              class: `fp-port${cabled ? ' cabled' : ''}${special ? ` role-${port.role}` : ''}`,
-              title: `${port.name}${special ? ` — ${roleName(port.role)}` : ''}${[port.speed, port.connector].some(Boolean) ? ` — ${[port.speed, port.connector].filter(Boolean).join(' ')}` : ''}${cabled ? ' — cabled' : ''}`,
+              class: `fp-port${cabled ? ' cabled' : ''}${special ? ` role-${port.role}` : ''}${port.xcvr ? ' xcvr' : ''}`,
+              title: `${port.name}${special ? ` — ${roleName(port.role)}` : ''}${[port.speed, port.connector].some(Boolean) ? ` — ${[port.speed, connectorText(port)].filter(Boolean).join(' ')}` : ''}${cabled ? ' — cabled' : ''}`,
               text: port.name.length <= 3 ? port.name : '',
             });
           }))));
@@ -344,6 +347,7 @@ export function faceplate(device, site) {
     plate(null, (device.portGroups || []).some((g) => g.face) ? 'Any' : ''), plate('front', 'Front'), plate('rear', 'Rear'),
     h('div', { class: 'fp-legend' },
       site ? h('span', null, h('i', { class: 'fp-port cabled' }), 'Cabled') : null,
+      expandPorts(device).some((p) => p.xcvr) ? h('span', null, h('i', { class: 'fp-port xcvr' }), 'Transceiver') : null,
       roles.map((r) => h('span', null, h('i', { class: `fp-port role-${r}` }), roleName(r)))));
 }
 
@@ -407,6 +411,24 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
         onclick: () => edit((o) => { moveGroup(o, group.id, 1); }) })
     );
 
+  // Transceivers for a whole block of cages at once (DESIGN.md 4.5.1); single ports are set under per-port details.
+  const transceiverRow = (group, i) => {
+    if (isTemplate || !isCage(group.connector)) return null;
+    const mine = expandPorts(obj).filter((p) => p.group === group.id);
+    const fitted = mine.filter((p) => p.xcvr);
+    const kinds = [...new Set(fitted.map((p) => p.xcvr))];
+    const value = !fitted.length ? '' : fitted.length === mine.length && kinds.length === 1 ? kinds[0] : 'mixed';
+    return h(
+      'div',
+      { class: 'item-row layout-row' },
+      h('span', { class: 'hint', text: 'Modules' }),
+      select(`pg.${i}.xcvr`, value,
+        [['', 'No transceivers'], ...(value === 'mixed' ? [['mixed', `Transceivers in ${fitted.length} of ${mine.length} ports`]] : []), ...transceiverChoices(config).map((c) => [c, `${c} transceiver in every port`])],
+        (v) => v !== 'mixed' && edit((o) => { setTransceiver(o, group.id, v || null); }),
+        { 'aria-label': 'Transceivers in this group', title: `Say that these ${group.connector} ports hold transceivers, such as ${group.connector} to RJ45. Cables then match what the transceiver presents.`, style: '--w:4' })
+    );
+  };
+
   const shorthand = h('input', {
     type: 'text', name: 'port-shorthand', autocomplete: 'off', 'aria-label': 'Add ports from text',
     placeholder: 'e.g. 2x10G RJ45, 1x1G RJ45 (IPMI)',
@@ -437,16 +459,19 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
   return collapsible(
     'ports', 'Ports', groups.length > 0,
     groups.length ? h('p', { class: 'summary', text: describePortGroups(obj) }) : null,
-    groups.map((group, i) => [groupRow(group, i), layoutRow(group, i)]),
+    groups.map((group, i) => [groupRow(group, i), layoutRow(group, i), transceiverRow(group, i)]),
     groups.length ? faceplate(obj, isTemplate ? null : site) : null,
+    !isTemplate && transceiverCounts(obj).length
+      ? h('p', { class: 'hint', text: `Transceivers fitted: ${transceiverCounts(obj).map(([c, n]) => `${n} × ${c}`).join(', ')}.` })
+      : null,
     h('div', { class: 'item-row' }, shorthand, h('button', { type: 'button', class: 'small', text: 'Add ports', onclick: addShorthand })),
     isTemplate || !site ? null : lagsOf(site, obj).map((lag) => h('p', { class: 'hint', text: `Bond ${lag.name}: port${lag.ports.length === 1 ? '' : 's'} ${lag.ports.map((p) => p.name).join(', ')}${lag.peers.length ? ` → ${lag.peers.join(', ')}` : ''}` })),
     ports.length
       ? collapsible(
           'port-details', 'Per-port details', hasPortDetails,
           h('p', { class: 'hint', text: 'VLAN: one number, or a list such as 10,20-25 for a trunk. Bond: give ports that are aggregated together (LACP) the same name, for example bond0.' }),
-          h('div', { class: 'port-grid' },
-            ['Port', 'Role', 'IP', 'MAC', 'VLAN', 'Bond'].map((label) => h('span', { class: 'port-grid-head', text: label })),
+          h('div', { class: `port-grid${ports.some((p) => isCage(p.cage)) ? ' with-xcvr' : ''}` },
+            ['Port', 'Role', 'IP', 'MAC', 'VLAN', 'Bond', ...(ports.some((p) => isCage(p.cage)) ? ['Transceiver'] : [])].map((label) => h('span', { class: 'port-grid-head', text: label })),
             ports.map((port) => {
               const own = obj.ports?.[port.id] || {};
               const cell = (key, placeholder) =>
@@ -454,7 +479,12 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
               const groupRole = groups.find((g) => g.id === port.group)?.role || 'data';
               const role = port.role === 'power' ? h('span', { class: 'hint', text: 'Power' }) : select(`port.${port.id}.role`, port.role, SINGLE_PORT_ROLES.map((r) => [r, roleName(r)]),
                 (v) => setPort(port.id, 'role')(v === groupRole ? null : v), { 'aria-label': `${port.name} role` });
-              return [cell('name', port.name), role, cell('ip', ''), cell('mac', ''), cell('vlan', ''), port.role === 'power' ? h('span') : cell('lag', '')];
+              const xcvr = !ports.some((p) => isCage(p.cage)) ? []
+                : [isCage(port.cage)
+                    ? select(`port.${port.id}.xcvr`, port.xcvr || '', [['', '—'], ...transceiverChoices(config).map((c) => [c, c])],
+                        (v) => edit((o) => { setTransceiver(o, port.id, v || null); }), { 'aria-label': `${port.name} transceiver`, title: `A transceiver fitted in this ${port.cage} port` })
+                    : h('span')];
+              return [cell('name', port.name), role, cell('ip', ''), cell('mac', ''), cell('vlan', ''), port.role === 'power' ? h('span') : cell('lag', ''), ...xcvr];
             }))
         )
       : null
@@ -545,6 +575,7 @@ function cableForm(cable, site, config, actions) {
   const edit = (fn) => change((draft) => fn(draft.cables.find((c) => c.id === cable.id), draft));
   const set = (key) => (value) => edit((c) => setOrDelete(c, key, value));
   const warning = mismatch(site, config, cable);
+  const fix = editableFix(site, config, cable);
   const legs = breakoutLegs(site, cable);
 
   const endRow = (which, title) => {
@@ -579,6 +610,11 @@ function cableForm(cable, site, config, actions) {
     'form',
     { class: 'form', onsubmit: (e) => e.preventDefault() },
     warning ? h('p', { class: 'alert', style: `border-color:${config.severities.warning}`, text: `Connector mismatch: ${warning}.` }) : null,
+    fix ? h('div', { class: 'form-actions' }, h('button', {
+      type: 'button', text: `Fit a ${fix.connector} transceiver in ${fix.name}`,
+      title: 'Record that this port holds a transceiver, which is what the cable plugs into',
+      onclick: () => change((draft) => { setTransceiver(draft.devices.find((d) => d.id === fix.device), fix.port, fix.connector); }),
+    })) : null,
     legs.length ? h('p', { class: 'hint', text: `Leg ${cable.breakout.lane} of a ${cable.breakout.of}-way breakout cable. All legs share the trunk port; changing it moves every leg.` }) : null,
     endRow('a', legs.length ? 'Trunk' : 'From'),
     endRow('b', legs.length ? 'Leg to' : 'To'),
@@ -627,6 +663,8 @@ function cableSummary(cable, site, config) {
 
 /** Power draw for a device; capacity, feed and present load for a PDU. */
 /** A planned move: where the device is going, with buttons to carry it out or drop the plan. */
+const editableFix = (site, config, cable) => transceiverFix(site, config, cable);
+
 function plannedMoveRows(device, site, actions) {
   if (!canPlanMove(device)) return [];
   if (!device.planned) {

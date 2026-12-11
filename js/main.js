@@ -12,7 +12,7 @@ import {
 } from './model/edit.js';
 import { growEnd, growsPorts,
   addCable, connectorsCompatible, endFromKey, endKey, endLabel, mismatch, pickSocket, portOf,
-  breakoutLegs, nextLane, removeCable, setCableEnd, socketChoices,
+  breakoutLegs, nextLane, removeCable, setCableEnd, socketChoices, pickEmptyCage,
 } from './model/cables.js';
 import { newId } from './model/ids.js';
 import { GENERICS } from './model/generics.js';
@@ -22,6 +22,7 @@ import { parseQuery, searchDevices } from './model/search.js';
 import { LABEL_FIELDS, cableLabels, deviceLabels, labelSizes, showLabels } from './ui/labels.js';
 import { powerReport, powerReportCsv, rackReport, rackReportCsv, rackTotals } from './model/report.js';
 import { showReports } from './ui/report.js';
+import { setTransceiver } from './model/ports.js';
 import { addressCsv, renderNetworkView } from './ui/network.js';
 import { traceCable } from './model/trace.js';
 import { createStore } from './store.js';
@@ -606,14 +607,18 @@ function drawClick(deviceId) {
   let picked = pickSocket(site, config, device, kind, from);
   // A device that is not a switch gains a port when none is free (growEnd).
   if (picked.error && growsPorts(device, kind.power)) picked = { end: { device: device.id } };
+  // A switch with only empty SFP-style cages left takes the cable through a transceiver.
+  if (picked.error && !kind.breakout) picked = pickEmptyCage(site, config, device, kind, from) ?? picked;
   if (kind.breakout) return drawBreakoutClick(device);
   if (picked.error) return warn(picked.error);
   if (!from) {
-    store.set({ cabling: { kind, from: picked.end } });
+    store.set({ cabling: { kind, from: picked.end, fromFit: picked.fit } });
     return updateCablingBanner();
   }
+  const fits = [[from, cabling.fromFit], [picked.end, picked.fit]].filter(([, connector]) => connector);
   let result;
   store.change((draft) => {
+    for (const [end, connector] of fits) setTransceiver(draft.devices.find((d) => d.id === end.device), end.port, connector);
     const a = grow(draft, from, picked.end, kind);
     result = addCable(draft, a, grow(draft, picked.end, a, kind), { type: kind.type, color: kind.color, power: kind.power });
     return !result.error;
@@ -622,6 +627,9 @@ function drawClick(deviceId) {
   store.set({ cabling: { kind, from: null } });
   updateCablingBanner();
   announcePorts();
+  if (fits.length) {
+    showMessage(`Fitted ${fits.length === 1 ? `a ${fits[0][1]} transceiver` : 'transceivers'} in ${fits.map(([end]) => endLabel(store.state.site, end)).join(' and ')}, the next free port. Undo removes it with the cable.`, 'info', { timeout: 6000 });
+  }
   const warning = mismatch(store.state.site, config, result.cable);
   if (warning) warn(`Connector mismatch: ${warning}. The cable was added anyway.`);
 }

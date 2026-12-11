@@ -22,20 +22,71 @@ export function expandPorts(device) {
     for (let i = 1; i <= count; i++) {
       const id = `${group.id}:${i}`;
       const extra = overrides[id] || {};
+      // A transceiver fitted in the port (`xcvr`) decides what plugs into it:
+      // an SFP+ cage with an RJ45 transceiver takes a copper cable. `cage`
+      // keeps what the port itself is.
+      const xcvr = typeof extra.xcvr === 'string' && extra.xcvr && isCage(group.connector) ? extra.xcvr : undefined;
       out.push({
         id,
         group: group.id,
         index: i,
         speed: group.speed,
-        connector: group.connector,
         role: group.role || 'data',
         face: group.face,
         ...extra,
+        connector: xcvr ?? group.connector,
+        cage: group.connector,
+        xcvr,
         name: extra.name || `${prefix}${start + i - 1}`,
       });
     }
   }
   return out;
+}
+
+// ---- transceivers (DESIGN.md 4.5.1) ------------------------------------------
+
+/** Whether a connector is a cage that takes a pluggable transceiver (SFP, SFP+, SFP28, QSFP…). */
+export const isCage = (connector) => /SFP|XFP|CFP|GBIC/i.test(String(connector ?? ''));
+
+/** What a transceiver can present: the site's connectors that are not themselves cages. */
+export const transceiverChoices = (config) => config.connectors.filter((c) => !isCage(c));
+
+/** "SFP+ with RJ45 transceiver", or the plain connector. */
+export const connectorText = (port) => (port.xcvr ? `${port.cage} with ${port.xcvr} transceiver` : port.connector ?? '');
+
+/**
+ * Fit (or, with no connector, remove) a transceiver in one port, or in every
+ * port of a group when `portId` is a group id. Returns how many ports changed.
+ */
+export function setTransceiver(device, portId, connector) {
+  const ids = portId.includes(':')
+    ? [portId]
+    : expandPorts(device).filter((p) => p.group === portId).map((p) => p.id);
+  let changed = 0;
+  for (const id of ids) {
+    const group = (device.portGroups || []).find((g) => g.id === id.split(':')[0]);
+    if (!group || !isCage(group.connector)) continue;
+    const own = device.ports?.[id];
+    if ((own?.xcvr ?? '') === (connector || '')) continue;
+    changed += 1;
+    if (connector) {
+      device.ports ??= {};
+      device.ports[id] = { ...(own || {}), xcvr: connector };
+    } else {
+      delete own.xcvr;
+      if (!Object.keys(own).length) delete device.ports[id];
+      if (!Object.keys(device.ports).length) delete device.ports;
+    }
+  }
+  return changed;
+}
+
+/** How many transceivers a device has fitted, by what they present: [['RJ45', 12], …]. */
+export function transceiverCounts(device) {
+  const counts = new Map();
+  for (const port of expandPorts(device)) if (port.xcvr) counts.set(port.xcvr, (counts.get(port.xcvr) || 0) + 1);
+  return [...counts];
 }
 
 // ---- faceplate layout (DESIGN.md 4.5) --------------------------------------

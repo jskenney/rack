@@ -993,6 +993,29 @@ if the save added it.
   are added complete (serials and addresses kept) and the clipboard emptied.
   The layout they came from is not changed.
 
+### 5.23 Transceivers
+
+A port in a cage (a connector matching SFP, XFP, CFP or GBIC, so SFP+, SFP28
+and the QSFP family too) may hold a transceiver: the per-port override
+`"ports": { "<group>:<n>": { "xcvr": "RJ45" } }` names the connector the
+transceiver presents.
+
+- `expandPorts` gives such a port `connector` = the transceiver's connector,
+  `cage` = the group's connector, and `xcvr`. Everything that matches
+  connectors (mismatch warnings, the port a drawn cable picks, the port
+  pickers) therefore sees what actually plugs in. `xcvr` on a port that is
+  not a cage is ignored.
+- Choices are the site's `connectors` that are not cages (RJ45, LC, MPO).
+- Set per port, or for a whole group ("Modules"); a mixed group shows how
+  many are fitted.
+- Drawing a cable: when no port of the right kind is free and the device does
+  not gain ports by itself (a switch), the first free empty cage is used and
+  the transceiver recorded with the cable, in one undo step, with a message.
+  Devices that gain ports (servers) still gain a port as before.
+- A mismatched cable with an empty cage at one end and a non-cage connector
+  at the other offers to fit that transceiver.
+- The transceiver's own speed, model and serial are not recorded.
+
 ### 5.22 Label fields and reports
 
 **Device labels.** The label dialog lists the fields a label can show (name,

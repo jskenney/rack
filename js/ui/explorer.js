@@ -7,7 +7,7 @@
 
 import { kindOf } from '../config.js';
 import {
-  breakoutLegs, cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket,
+  breakoutLegs, cableAt, cableProblem, endFromKey, endKey, endLabel, growsPorts, isPassThrough, neighbours, sameSocket, portOf,
 } from '../model/cables.js';
 import { isChassis, locationText, nodesOf } from '../model/chassis.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
@@ -91,6 +91,11 @@ function socketButton(site, device, end, label, { onScreen, lit, power }, extraC
   const key = endKey(end);
   const role = /role-(\w+)/.exec(extraClass)?.[1];
   if (role) title = `${ROLE_NAMES[role] || role} port. ${title}`;
+  const port = end.port ? portOf(site, end) : null;
+  if (port?.xcvr) {
+    title = `${port.cage} with ${port.xcvr} transceiver. ${title}`;
+    extraClass += ' xcvr';
+  }
   return h('button', {
     type: 'button', title, text: label, 'data-owner': device.id, 'data-key': key,
     class: `x-socket ${state} ${extraClass}${lit.has(`${device.id}|${key}`) ? ' lit' : ''}`,
