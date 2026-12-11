@@ -223,7 +223,6 @@ tr.clickable:focus-visible td {
   position: absolute;
   width: max-content;
   min-width: 250px;
-  max-width: 470px;
   padding: 0 12px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -286,7 +285,7 @@ body:not(.read-only) .x-card header {
 .x-ports {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px 4px;
   margin-top: 8px;
   margin-bottom: 4px;
@@ -294,6 +293,36 @@ body:not(.read-only) .x-card header {
 
 .x-side {
   width: 34px;
+}
+
+.x-plate {
+  position: relative;
+  flex: none;
+}
+
+.x-plate .x-grid {
+  position: absolute;
+}
+
+.x-plate .x-socket {
+  width: 34px;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.x-block-label {
+  position: absolute;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.x-group-label {
+  margin-top: 8px;
 }
 
 .x-socket {

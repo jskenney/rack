@@ -11,7 +11,7 @@ import {
 } from '../model/cables.js';
 import { isChassis, locationText, nodesOf } from '../model/chassis.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
-import { describePortGroups, expandPorts, layoutBlocks } from '../model/ports.js';
+import { describePortGroups, expandPorts, layoutBlocks, layoutExtent } from '../model/ports.js';
 import { searchDevices } from '../model/search.js';
 import { traceCable } from '../model/trace.js';
 import { cableColor } from './cables.js';
@@ -106,25 +106,37 @@ function card(site, config, device, view) {
   const { isFocus, connected, actions, editable } = view;
   const ports = expandPorts(device);
   const panel = isPassThrough(device);
-  // Ports are laid out as on the faceplate; a long row is folded into bands
-  // so the card stays a workable width.
-  const BAND = 12;
-  const groups = layoutBlocks(device).sort((a, b) => a.y - b.y || a.x - b.x).map(({ group, grid }) => {
-    const bands = [];
-    for (let from = 0; from < grid[0].length; from += BAND) bands.push(grid.map((row) => row.slice(from, from + BAND)));
-    const rowOf = (side) =>
-      h('div', { class: 'x-ports' },
-        side ? h('span', { class: 'x-side', text: side }) : null,
-        h('div', { class: 'x-bands' }, bands.map((band) =>
-          h('div', { class: 'x-grid', style: `grid-template-columns:repeat(${band[0].length}, max-content)` },
-            band.flat().map((port) => (port
-              ? socketButton(site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, view, port.role !== 'data' && port.role !== 'power' ? `mgmt role-${port.role}` : '')
-              : h('span', { class: 'x-gap' })))))));
-    const where = group.face ? ` · ${group.face}` : '';
-    return h('div', { class: 'x-group' },
-      h('div', { class: 'x-group-label', text: (group.label ? `${group.label} · ` : '') + describePortGroups({ portGroups: [group] }) + where }),
-      panel ? [rowOf('front'), rowOf('rear')] : rowOf(null));
-  });
+  // Ports sit exactly as in the device's designed layout (DESIGN.md 5.24):
+  // every block at its place on the grid, one socket a cell.
+  const CW = 38; // socket plus gap
+  const CH = 38;
+  const TOP = 14; // room for a block's label above the top row
+  const plateOf = (face, side, only) => {
+    const blocks = layoutBlocks(device, face ?? undefined).filter((b) => !only || only(b.group));
+    if (!blocks.length) return null;
+    const extent = layoutExtent(blocks);
+    return h('div', { class: 'x-ports' },
+      side || face ? h('span', { class: 'x-side', text: side || face }) : null,
+      h('div', { class: 'x-plate', style: `width:${extent.cols * CW - 4}px;height:${TOP + extent.rows * CH - 12}px` },
+        blocks.map(({ group, grid, x, y, w }) => [
+          group.label ? h('span', { class: 'x-block-label', text: group.label, title: group.label, style: `left:${x * CW}px;top:${y * CH}px;max-width:${w * CW - 4}px` }) : null,
+          h('div', {
+            class: 'x-grid', title: describePortGroups({ portGroups: [group] }),
+            style: `left:${x * CW}px;top:${TOP + y * CH}px;grid-template-columns:repeat(${w}, 34px)`,
+          }, grid.flat().map((port) => (port
+            ? socketButton(site, device, { device: device.id, port: port.id, ...(side === 'rear' && { side }) }, port.name, view, port.role !== 'data' && port.role !== 'power' ? `mgmt role-${port.role}` : '')
+            : h('span', { class: 'x-gap' })))),
+        ])));
+  };
+  const sided = (device.portGroups || []).some((g) => g.face);
+  const groups = [
+    ports.length ? h('div', { class: 'x-group-label', text: describePortGroups(device) }) : null,
+    // A patch panel has every port on both sides; a block on both sides of
+    // another device is drawn once, with the front.
+    panel ? [plateOf(null, 'front'), plateOf(null, 'rear')]
+      : sided ? [plateOf('front'), plateOf('rear', null, (g) => g.face === 'rear')]
+        : plateOf(null),
+  ];
 
   const roles = [...new Set(ports.map((p) => p.role).filter((r) => r !== 'data' && r !== 'power'))];
 

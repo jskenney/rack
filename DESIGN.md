@@ -1007,8 +1007,10 @@ no `face` is on both.
 - `layoutBlocks(device, face)` is the one source for the inspector picture,
   the designer, the rack view (which draws the layout as designed when it
   fits the device's height, and otherwise folds it as before) and the
-  Explorer (which keeps its working bands but lists blocks in layout order,
-  with their labels).
+  Explorer, which draws every block at its designed place, one socket a
+  cell, with the block's label above it. A card is as wide as its layout; a
+  patch panel's layout is drawn twice, front and rear; a block on both sides
+  of any other device is drawn once, with the front.
 
 **Designer.** A dialog on a device or a template: one canvas, or Front and
 Rear once any block is on one side only.
