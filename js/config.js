@@ -89,6 +89,15 @@ export const DEFAULTS = Object.freeze({
   api: { load: '', save: '', template_load: '', template_save: '', logon: '' },
   // Whether the page offers "Start over" (clear everything and begin with an empty layout).
   startOver: true,
+  // Which buttons and controls the layout page shows. `false` hides one. This
+  // tidies the page; it is not access control (see `readOnly` for that).
+  buttons: {
+    sidebar: true, views: true, showCables: true, frontRear: true, search: true, filter: true,
+    undoRedo: true, addRack: true, zoom: true, open: true, save: true,
+    create: true, example: true,
+    layer: true, planned: true, history: true, import: true, export: true,
+    templates: true, settings: false, labels: true, reports: true, print: true, issues: true,
+  },
 });
 
 /**
@@ -124,6 +133,14 @@ export function mergeConfig(overrides) {
   if (API_KEYS.some((key) => api[key] != null && typeof api[key] !== 'string')) {
     warnings.push('config.json: the addresses in "api" must be text; the others were ignored.');
   }
+  // Buttons not named keep their default; only true and false mean anything.
+  const given = config.buttons && typeof config.buttons === 'object' ? config.buttons : {};
+  const unknown = Object.keys(given).filter((key) => !(key in DEFAULTS.buttons));
+  if (unknown.length) warnings.push(`config.json: "buttons" has no button called ${unknown.map((k) => `"${k}"`).join(', ')}.`);
+  if (Object.entries(given).some(([key, value]) => key in DEFAULTS.buttons && typeof value !== 'boolean')) {
+    warnings.push('config.json: each entry in "buttons" must be true or false; the others were ignored.');
+  }
+  config.buttons = Object.fromEntries(Object.entries(DEFAULTS.buttons).map(([key, value]) => [key, typeof given[key] === 'boolean' ? given[key] : value]));
   const usable = config.cableKinds.filter((k) => k && typeof k === 'object' && typeof k.label === 'string');
   if (usable.length !== config.cableKinds.length) {
     warnings.push('config.json: entries in "cableKinds" without a "label" were ignored.');

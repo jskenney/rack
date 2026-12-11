@@ -108,6 +108,7 @@ Site-wide defaults and vocabulary. Every key is optional.
 | `cableKinds`        | built-in list      | Cables offered in the *Add cable* palette (section 5.6) |
 | `cableColors`       | built-in list      | Named cable colours |
 | `customFields`      | `[]`               | Extra named fields to offer on devices |
+| `buttons`           | all `true` but `settings` | Which controls the layout page shows (section 5.29) |
 
 Lists in `config.json` *replace* the built-in list of the same name. A value in
 `site.json` that is not in the configured list is still loaded and shown; the
@@ -1027,6 +1028,26 @@ remembered ticks. The Cables view exports the layer shown, network or power.
 
 **Templates** in the status bar opens `template.html`.
 
+### 5.29 Hiding buttons
+
+`config.buttons` maps a name to `true` or `false`. `mergeConfig` lays the
+given entries over the defaults, so a file names only what it changes;
+unknown names and non-boolean values are reported and ignored. At start-up
+`applyButtons` adds the class `switched-off` (`display: none !important`) to
+each control whose entry is `false`, so the page's own show-and-hide logic
+never brings it back.
+
+Names: `sidebar`, `views`, `showCables`, `frontRear`, `search`, `filter`,
+`undoRedo`, `addRack`, `zoom`, `open` (top bar and empty page), `save`,
+`create`, `example`, `layer`, `planned`, `history`, `import`, `export`,
+`templates` (also the designer link in the left panel), `settings`, `labels`,
+`reports`, `print`, `issues`. All default to shown except `settings`.
+`startOver` stays a top-level setting.
+
+This is presentation only: shortcuts, drag and drop, and buttons inside
+panels and dialogs are unaffected. `readOnly` is what stops editing. The
+settings designer writes only the entries that differ from the defaults.
+
 ### 5.28 Settings designer (`config.html`)
 
 A third page, beside `index.html` and `template.html`, that builds
@@ -1054,7 +1075,8 @@ and placed beside the page by whoever runs the site.
 - The page never asks for or stores a credential, and says so beside the
   server addresses.
 
-The layout page's status bar has a **Settings** button that opens it.
+The layout page's status bar has a **Settings** button that opens it,
+hidden by default (`buttons.settings`).
 
 ### 5.27 Importing cables from CSV
 

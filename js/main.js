@@ -511,6 +511,24 @@ function discard() {
   else store.setSite(emptySite(), null);
 }
 
+// What each entry of config.json "buttons" hides when it is false.
+const BUTTONS = {
+  sidebar: '#toggle-inventory', views: '#views', showCables: '#cable-mode', frontRear: '#face-mode',
+  search: '#search-box', filter: '#filter-button', undoRedo: '#undo, #redo', addRack: '#add-rack', zoom: '.app-header .zoom',
+  open: '#open-button, #empty-open', save: '#download', create: '#empty-new', example: '#empty-example',
+  layer: '#layer-mode', planned: '#planned-toggle', history: '#history', import: '#import-devices', export: '#export-devices',
+  templates: '#templates-page', settings: '#settings-page', labels: '#labels', reports: '#reports', print: '#print', issues: '#issues',
+};
+
+/** Hide the controls the site switched off. They stay hidden whatever the page state. */
+function applyButtons(config) {
+  for (const [key, selector] of Object.entries(BUTTONS)) {
+    const off = config.buttons?.[key] === false;
+    for (const node of document.querySelectorAll(selector)) node.classList.toggle('switched-off', off);
+  }
+  document.body.classList.toggle('no-templates-link', config.buttons?.templates === false);
+}
+
 /** Clear everything and begin with an empty layout (config.json "startOver": false hides it). */
 async function startOver() {
   const ok = await confirmAction(
@@ -1863,6 +1881,7 @@ async function start() {
     } else apiWarning = answer.warning ?? null;
   }
   if (config.theme === 'light' || config.theme === 'dark') document.documentElement.dataset.theme = config.theme;
+  applyButtons(config);
 
   // The template library: the server's when it gives one, else templates.json beside the page.
   let templatesFound = templatesResult;

@@ -29,6 +29,8 @@ export function settingsFile(values) {
   for (const key of Object.keys(DEFAULTS)) {
     if (key in values && !sameJson(values[key], DEFAULTS[key])) out[key] = values[key];
   }
+  // Of the buttons, only the ones switched away from their default are written.
+  if (out.buttons) out.buttons = Object.fromEntries(Object.entries(values.buttons).filter(([key, value]) => value !== DEFAULTS.buttons[key]));
   for (const key of Object.keys(values)) {
     if (!(key in DEFAULTS)) out[key] = values[key];
   }

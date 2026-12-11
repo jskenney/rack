@@ -279,5 +279,31 @@
     "template_save": "",
     "logon": ""
   },
-  "startOver": true
+  "startOver": true,
+  "buttons": {
+    "sidebar": true,
+    "views": true,
+    "showCables": true,
+    "frontRear": true,
+    "search": true,
+    "filter": true,
+    "undoRedo": true,
+    "addRack": true,
+    "zoom": true,
+    "open": true,
+    "save": true,
+    "create": true,
+    "example": true,
+    "layer": true,
+    "planned": true,
+    "history": true,
+    "import": true,
+    "export": true,
+    "templates": true,
+    "settings": false,
+    "labels": true,
+    "reports": true,
+    "print": true,
+    "issues": true
+  }
 }

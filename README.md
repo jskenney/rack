@@ -267,11 +267,12 @@ Neither file is part of this repository. Examples to copy from are in
 ## Settings made easy
 
 `config.html` is a designer for `config.json`, the file that overrides this
-program's defaults. **Settings** at the bottom right of the layout page opens
-it.
+program's defaults. Open `config.html` in the browser. The layout page has a
+**Settings** button for it at the bottom right, hidden unless `config.json`
+sets `"buttons": { "settings": true }`.
 
 - Every setting is shown with its current value, in sections: general, device
-  kinds, statuses, ports, cables, device details, labels, history and server
+  buttons, kinds, statuses, ports, cables, device details, labels, history and server
   addresses. A dot marks a section that differs from the defaults.
 - The right-hand panel shows the `config.json` being built. It holds only
   what differs from the defaults, so an untouched page makes an empty file.
@@ -285,6 +286,28 @@ it.
 
 Anyone who can open the page can read `config.json`: it holds addresses and
 choices, never a password or token.
+
+## Hiding buttons
+
+`"buttons"` in `config.json` hides controls on the layout page; anything not
+named keeps its default, which is shown for all but `settings`:
+
+```json
+{ "buttons": { "save": false, "import": false, "print": false, "settings": true } }
+```
+
+| Where | Names |
+|---|---|
+| Top bar | `sidebar`, `views`, `showCables`, `frontRear`, `search`, `filter`, `undoRedo`, `addRack`, `zoom`, `open`, `save` |
+| Empty page | `create`, `example` (and `open`) |
+| Bottom bar | `layer`, `planned`, `history`, `import`, `export`, `templates`, `settings`, `labels`, `reports`, `print`, `issues` |
+
+**Start over** keeps its own setting, `"startOver": false`. The Buttons
+section of `config.html` has a tick box for each.
+
+Hiding a button tidies the page; it does not block the action. Keyboard
+shortcuts and dropping a file still work. Use `"readOnly": true` to stop
+changes.
 
 ## Starting over
 

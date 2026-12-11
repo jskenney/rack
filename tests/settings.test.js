@@ -1,4 +1,4 @@
-import { DEFAULTS } from '../js/config.js';
+import { DEFAULTS, mergeConfig } from '../js/config.js';
 import { changedKeys, fullSettings, parseGroups, parseList, settingsFile, settingsWarnings, slug } from '../js/model/settings.js';
 import { equal, test } from './harness.js';
 
@@ -27,4 +27,14 @@ test('settings: warnings name what would not work', () => {
   values.historyLimit = -1;
   const w = settingsWarnings(values);
   equal(w.map((x) => x.slice(0, 22)), ['Every kind needs an id', 'Two kinds share the id', 'These kinds have built', 'The log-on address mus', 'The link "Bad" is neve', 'The label size "odd" n', '"historyLimit" must be']);
+});
+
+test('settings: buttons keep their defaults unless named, and only changes are written', () => {
+  const { config, warnings } = mergeConfig({ buttons: { settings: true, print: false, save: 'no', nonsense: false } });
+  equal([config.buttons.settings, config.buttons.print, config.buttons.save, config.buttons.history, 'nonsense' in config.buttons, warnings.length], [true, false, true, true, false, 2]);
+  equal(mergeConfig(null).config.buttons.settings, false);
+  const values = fullSettings({ buttons: { print: false } });
+  equal(settingsFile(values), { buttons: { print: false } });
+  values.buttons.print = true;
+  equal(settingsFile(values), {});
 });

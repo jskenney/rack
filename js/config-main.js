@@ -174,17 +174,47 @@ const breakoutColumn = (label, key, options, type) => ({
   },
 });
 
+// The buttons of the layout page, as config.json "buttons" names them ("startOver" is its own setting).
+const BUTTON_GROUPS = [
+  ['Top bar', [['sidebar', 'Show or hide the left panel (☰)'], ['views', 'Floor / Racks / Cables / Explorer'], ['showCables', 'Show cables: All / Selected / None'], ['frontRear', 'Front / Rear'],
+    ['search', 'Search box'], ['filter', 'Filter button'], ['undoRedo', 'Undo and Redo'], ['addRack', 'Add rack'], ['zoom', 'Zoom'], ['open', 'Open JSON'], ['save', 'Save JSON']]],
+  ['Empty page', [['create', 'Create a rack'], ['example', 'Load the example']]],
+  ['Bottom bar', [['layer', 'Cabling: Network / Power'], ['planned', 'Hide planned'], ['startOver', 'Start over'], ['history', 'History'], ['import', 'Import'], ['export', 'Export'],
+    ['templates', 'Templates'], ['settings', 'Settings'], ['labels', 'Labels'], ['reports', 'Reports'], ['print', 'Print'], ['issues', 'Issues list']]],
+];
+function setButtons(on) {
+  for (const key of Object.keys(values.buttons)) values.buttons[key] = on;
+  values.startOver = on;
+  changed(true);
+}
+
 /** The sections: which settings each holds, and its form. */
 const SECTIONS = [
   {
-    id: 'general', label: 'General', keys: ['title', 'readOnly', 'startOver', 'theme', 'defaultRackHeight', 'uNumbering'],
+    id: 'general', label: 'General', keys: ['title', 'readOnly', 'theme', 'defaultRackHeight', 'uNumbering'],
     body: () => [
       row('Title', textInput(() => values.title, (v) => { values.title = v; }, { name: 'title' }), 'Shown in the browser tab.'),
       row('Read-only', checkbox(() => values.readOnly, (v) => { values.readOnly = v; }, 'readOnly'), 'Visitors can look, search and export, but not change anything.'),
-      row('Start over button', checkbox(() => values.startOver, (v) => { values.startOver = v; }, 'startOver'), 'Offer "Start over", which clears the layout on screen.'),
       row('Theme', select(() => values.theme, (v) => { values.theme = v; }, [{ value: 'auto', label: 'Follow the browser' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], 'theme')),
       row('New rack height (U)', numberInput(() => values.defaultRackHeight, (v) => { values.defaultRackHeight = Math.round(v); }, { min: 1, name: 'defaultRackHeight' })),
       row('U numbering', select(() => values.uNumbering, (v) => { values.uNumbering = v; }, [{ value: 'bottom-up', label: 'U1 at the bottom' }, { value: 'top-down', label: 'U1 at the top' }], 'uNumbering')),
+    ],
+  },
+  {
+    id: 'buttons', label: 'Buttons', keys: ['buttons', 'startOver'],
+    body: () => [
+      h('p', { class: 'hint', text: 'Untick a button to hide it on the layout page. This tidies the page; it does not stop anyone: keyboard shortcuts and dropping a file still work. Use Read-only (under General) to stop changes.' }),
+      ...BUTTON_GROUPS.flatMap(([title, items]) => [
+        h('h3', { text: title }),
+        h('div', { class: 'cfg-checks' }, items.map(([key, label]) => {
+          const get = () => (key === 'startOver' ? values.startOver : values.buttons[key]);
+          const box = checkbox(get, (v) => { if (key === 'startOver') values.startOver = v; else values.buttons[key] = v; }, `button:${key}`);
+          return h('label', null, box, h('span', { text: label }));
+        })),
+      ]),
+      h('div', { class: 'cfg-bulk' },
+        h('button', { type: 'button', class: 'small', text: 'Show all', onclick: () => setButtons(true) }),
+        h('button', { type: 'button', class: 'small', text: 'Hide all', onclick: () => setButtons(false) })),
     ],
   },
   {

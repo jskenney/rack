@@ -60,7 +60,7 @@ export function renderInventory(container, {
         templates.length
           ? h('ul', { class: 'plain-list' }, templates)
           : h('p', { class: 'hint', text: 'Select a device and choose “Save as template” to reuse its model.' }),
-        h('p', { class: 'hint' }, h('a', { href: 'template.html', text: 'Template designer' }), ' builds a library of templates for every layout.'),
+        h('p', { class: 'hint templates-link' }, h('a', { href: 'template.html', text: 'Template designer' }), ' builds a library of templates for every layout.'),
       ]
     : [];
 

@@ -3384,3 +3384,15 @@ details.inspector-section details.inspector-section {
 .cfg-warnings li {
   margin-bottom: 4px;
 }
+
+/* Controls a site switched off in config.json ("buttons"). */
+.switched-off,
+.no-templates-link .templates-link {
+  display: none !important;
+}
+
+.cfg-bulk {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
