@@ -1027,6 +1027,35 @@ remembered ticks. The Cables view exports the layer shown, network or power.
 
 **Templates** in the status bar opens `template.html`.
 
+### 5.28 Settings designer (`config.html`)
+
+A third page, beside `index.html` and `template.html`, that builds
+`config.json` (section 2.3). It has no server save: the file is downloaded
+and placed beside the page by whoever runs the site.
+
+- **State.** The page holds every setting, `mergeConfig(file)`. What it
+  writes is `settingsFile(values)`: the keys whose value differs from
+  `DEFAULTS`, in the defaults' order, then any unknown keys unchanged.
+  Reading that file back gives the same settings.
+- **Start.** Unsaved work in `localStorage` (`rack:config:work`) if any, else
+  the `config.json` beside the page, else the defaults. Opening or dropping a
+  file replaces what is on screen (asking first when there are unsaved
+  changes); a layout or templates file is refused. What `mergeConfig` reports
+  about the file is shown.
+- **Form.** Sections on the left, the current section's form in the middle,
+  the resulting JSON and warnings on the right. Lists of words are typed with
+  commas; lists of objects (kinds, statuses, cable kinds, links, label sizes)
+  are tables with add, remove and reorder. A new kind or status takes its id
+  from its name. Each section can be reset to the defaults, as can everything.
+- **Warnings** (`settingsWarnings`): what loading would report, plus repeated
+  or empty ids, built-in kinds no longer listed, a missing `planned` status,
+  a log-on address that is not http(s) or relative, a link that is not
+  https, http or ssh, a label size without units, and negative counts.
+- The page never asks for or stores a credential, and says so beside the
+  server addresses.
+
+The layout page's status bar has a **Settings** button that opens it.
+
 ### 5.27 Importing cables from CSV
 
 The columns are the ones the Cables export writes. Only `From` and `To` are

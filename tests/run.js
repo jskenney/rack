@@ -20,6 +20,7 @@ import './history.test.js';
 import './import.test.js';
 import './links.test.js';
 import './rooms.test.js';
+import './settings.test.js';
 import './source.test.js';
 
 const list = document.getElementById('results');

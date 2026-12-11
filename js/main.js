@@ -1544,6 +1544,10 @@ function wireControls() {
     persistNow(); // unsaved changes are kept in this browser and are here on return
     location.assign('template.html');
   });
+  $('settings-page').addEventListener('click', () => {
+    persistNow();
+    location.assign('config.html');
+  });
   $('print').addEventListener('click', printPage);
   $('labels').addEventListener('click', labelsForView);
   $('reports').addEventListener('click', openReports);

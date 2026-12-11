@@ -3208,3 +3208,179 @@ details.inspector-section details.inspector-section {
 .check-all strong {
   margin-right: 6px;
 }
+
+/* ---- settings designer, config.html (DESIGN.md 5.28) ---------------------- */
+
+.cfg-form {
+  padding: 24px;
+}
+
+.cfg-card {
+  max-width: 980px;
+}
+
+.cfg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cfg-card h3 {
+  margin: 20px 0 6px;
+  font-size: 14px;
+}
+
+.cfg-row {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 420px);
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.cfg-row .cfg-label {
+  font-size: 13px;
+}
+
+.cfg-row .hint {
+  grid-column: 2;
+}
+
+.cfg-row input[type="checkbox"],
+.cfg-row input[type="color"] {
+  justify-self: start;
+}
+
+.cfg-row input[type="number"] {
+  width: 110px;
+}
+
+.cfg-row textarea {
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.cfg-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+
+.cfg-table {
+  border-collapse: collapse;
+  margin-bottom: 6px;
+}
+
+.cfg-table th {
+  padding: 2px 6px 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cfg-table td {
+  padding: 2px 6px 2px 0;
+}
+
+.cfg-table input[type="text"] {
+  width: 100%;
+  min-width: 110px;
+}
+
+.cfg-table input[type="number"] {
+  width: 64px;
+}
+
+.cfg-table select {
+  max-width: 140px;
+}
+
+.cfg-table[data-key="links"] input[name$=":url"] {
+  min-width: 420px;
+}
+
+.cfg-row-actions {
+  white-space: nowrap;
+}
+
+.cfg-row-actions button + button {
+  margin-left: 2px;
+}
+
+.cfg-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.cfg-checks label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cfg-note {
+  margin-top: 14px;
+  border-color: var(--warning, #d99a00);
+}
+
+.cfg-sections button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cfg-sections button:hover {
+  background: var(--bg);
+}
+
+.cfg-sections button.selected {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 600;
+}
+
+.cfg-dot {
+  color: var(--accent);
+  font-size: 10px;
+}
+
+.side-panel.cfg-output {
+  width: 340px;
+  border-right: 0;
+  border-left: 1px solid var(--border);
+}
+
+.cfg-json {
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.cfg-warnings {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+
+.cfg-warnings li {
+  margin-bottom: 4px;
+}

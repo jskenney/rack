@@ -264,6 +264,28 @@ Neither file is part of this repository. Examples to copy from are in
   pages read the library from the server and the designer's **Save** posts
   it back (see below). Without them, `templates.json` is used.
 
+## Settings made easy
+
+`config.html` is a designer for `config.json`, the file that overrides this
+program's defaults. **Settings** at the bottom right of the layout page opens
+it.
+
+- Every setting is shown with its current value, in sections: general, device
+  kinds, statuses, ports, cables, device details, labels, history and server
+  addresses. A dot marks a section that differs from the defaults.
+- The right-hand panel shows the `config.json` being built. It holds only
+  what differs from the defaults, so an untouched page makes an empty file.
+- It starts from the `config.json` beside the page when there is one. **Open
+  JSON**, or dropping a file, loads another; keys the program does not know
+  are kept.
+- Warnings say what would not work: a repeated id, a removed built-in kind, a
+  link or log-on address that would be ignored.
+- **Save JSON** downloads `config.json`. Put it beside the page; the settings
+  apply the next time the layout page loads. Unsaved work survives a reload.
+
+Anyone who can open the page can read `config.json`: it holds addresses and
+choices, never a password or token.
+
 ## Starting over
 
 **Start over** at the bottom right clears everything and leaves an empty

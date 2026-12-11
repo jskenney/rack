@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rack settings</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/config-main.js"></script>
+  <script>
+    // Keeps scripts and styles fresh after the site is updated (see sw.js).
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  </script>
+</head>
+<body class="template-page config-page">
+  <header class="app-header">
+    <h1>Settings designer</h1>
+    <span id="source" class="source"></span>
+    <span class="spacer"></span>
+    <button id="open" type="button" title="Open a config.json to change it. You can also drop a file on the page.">Open JSON</button>
+    <input id="file-input" type="file" accept=".json,application/json" hidden>
+    <button id="reset-all" type="button" title="Put every setting back to its built-in default">Reset all</button>
+    <button id="save" type="button" class="primary" title="Download config.json">Save JSON</button>
+  </header>
+  <div id="messages" class="messages" aria-live="polite"></div>
+  <main class="workspace">
+    <aside id="list" class="side-panel" aria-label="Settings sections"></aside>
+    <div class="canvas-wrap">
+      <span id="save-state" class="save-state" role="status" hidden></span>
+      <div id="form" class="canvas cfg-form"></div>
+    </div>
+    <aside id="output" class="side-panel inspector cfg-output" aria-label="The config.json this makes"></aside>
+  </main>
+  <footer class="status-bar">
+    <span id="counts"></span>
+    <span class="spacer"></span>
+    <span class="hint">Put the saved file beside the page as config.json. Anyone who can open the page can read it: never put a password or token in it.</span>
+    <button id="rack-layout" type="button" class="small" title="Go back to the rack layout page">Rack Layout</button>
+  </footer>
+</body>
+</html>
