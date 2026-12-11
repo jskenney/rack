@@ -70,7 +70,8 @@ Documentation:
   layout, with IPMI and other special ports coloured.
 - **Design layout…** in a device's or template's Ports section opens the
   port layout designer: drag each block of ports to where it sits on the
-  device (blocks snap to a grid, one port a cell), add, split or remove
+  device (blocks snap to a grid, one port a cell), arrange each block as a
+  horizontal line, a vertical line or a square block, add, split or remove
   blocks, give a block a label such as "PCIe slot 2", and click a port to
   name it or mark it as IPMI. Arrow keys move the selected block.
 - **Model layouts:** a template is the default port layout for its make and
@@ -263,7 +264,8 @@ Neither file is part of this repository. Examples to copy from are in
 - **`template.html`** is the template designer. Start a template from the
   nearest kind (server, switch, patch panel, chassis, PDU, UPS), set its
   name, make and model, height, hardware and ports, and place the ports with
-  **Design layout…**. **Save JSON** downloads `templates.json`; **Open JSON**
+  **Design layout…**. Network ports added there start on the rear of the
+  device. **Save JSON** downloads `templates.json`; **Open JSON**
   (or dropping a file) reads a templates file, or takes the templates out of
   a layout file. Unsaved work is kept in the browser.
 - With `api.template_load` and `api.template_save` in `config.json`, both

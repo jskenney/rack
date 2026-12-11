@@ -1105,6 +1105,20 @@ required; `From port`, `To port`, `Label`, `Label at from`, `Label at to`,
 A trial run on a copy produces the preview: counts added, updated and moved,
 and a note per row that could not be used. One undo reverses the import.
 
+#### Block arrangement
+
+A block's shape is its `rows` (1 to 64). The designer and the Ports section
+offer it as an arrangement: horizontal line (`rows` absent), vertical line
+(`rows` = `count`), square block (`rows` = the largest divisor of `count` not
+above its square root, or the whole part of the root for a prime above 3),
+or 2, 3 or 4 rows. Changing `count` re-applies a vertical line or square
+block. **Add block** takes the arrangement for the new block.
+
+On `template.html`, a block of network ports that is added (from the form,
+the designer or a starter) gets `face: "rear"` unless it names a side; power
+blocks and patch panels do not. The layout page adds blocks without a side,
+as before.
+
 ### 5.25 Template library, template designer and starting over
 
 **Library.** `templates.json` beside the page, or the reply of

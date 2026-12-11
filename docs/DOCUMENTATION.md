@@ -370,10 +370,14 @@ In the designer:
 
 - **Drag a block** to where it sits on the device. Blocks snap to a grid,
   one port per cell. Arrow keys nudge the selected block.
-- Select a block to set its **rows**, **numbering** (down the columns or
-  across), **side** (front, rear or both) and a **label** such as "PCIe
-  slot 2".
-- **Add block** adds ports; **Split** divides a block in two; **Remove**
+- Select a block to set its **arrangement**, **numbering** (down the
+  columns or across), **side** (front, rear or both) and a **label** such
+  as "PCIe slot 2".
+- **Arrangement** is how the block's ports sit together: a horizontal
+  line, a vertical line, a square block (8 ports as 2 × 4, 24 as 4 × 6), or
+  a set number of rows. A line or square stays one when you change the
+  number of ports.
+- **Add block** adds ports, arranged as chosen in the list beside it; **Split** divides a block in two; **Remove**
   deletes one. Ports that have a cable or recorded details cannot be
   removed.
 - **Click a port** to name it or mark it as IPMI or management.
@@ -543,6 +547,10 @@ library of templates without making devices first. Open it with
 4. Add its ports, row by row or as shorthand.
 5. Choose **Design layout…** to place the ports as they sit on the real
    faceplate. The middle of the page shows the result.
+
+Network ports added on this page start on the **rear** of the device, where
+they are on most equipment; change a block's **Side** for front-facing
+ports. Power ports and patch panels are not affected.
 
 A template has no individual ports to click, so to mark an IPMI port make
 it a block of its own with the IPMI role. On a switch, type it in the

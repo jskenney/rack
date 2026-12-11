@@ -7,7 +7,7 @@ import { portGroupBlockers } from '../model/edit.js';
 import { newId } from '../model/ids.js';
 import { mergeModelPorts, modelBlocks } from '../model/models.js';
 import {
-  canPlaceGroup, clearLayout, connectorText, describePortGroups, expandPorts, freeSpot, groupOrder, groupRows, isPlaced,
+  arrangementChoices, arrangementOf, canPlaceGroup, clearLayout, setArrangement, setGroupCount, connectorText, describePortGroups, expandPorts, freeSpot, groupOrder, groupRows, isPlaced,
   layoutBlocks, layoutExtent, parsePortShorthand, pinLayout, placeGroup, PORT_ROLES, SINGLE_PORT_ROLES, splitGroup,
 } from '../model/ports.js';
 import { h } from './dom.js';
@@ -61,7 +61,8 @@ const sideName = (face) => (face === 'front' ? 'Front' : face === 'rear' ? 'Rear
  * @param {(text: string) => void} o.warn
  * @param {() => void} o.undo
  */
-export function openLayoutDesigner({ getObj, getSite, edit, isTemplate, config, warn, undo }) {
+export function openLayoutDesigner({ getObj, getSite, edit, isTemplate, config, warn, undo, defaultFace = null }) {
+  let addAs = 'row'; // how the next added block is arranged
   const CELL = 26;
   let selected = { group: null, port: null };
   const body = h('div', { class: 'ld-body' });
@@ -125,14 +126,14 @@ export function openLayoutDesigner({ getObj, getSite, edit, isTemplate, config, 
         if (!Number.isInteger(count) || count < 1) return message('A block needs at least one port.');
         const reasons = count < group.count ? blockers(count) : [];
         if (reasons.length) return refuse(reasons);
-        setGroup(id, (g) => { g.count = count; });
+        setGroup(id, (g) => { setGroupCount(g, count); });
       })),
       field('Speed', pick('ld-speed', group.speed, [['', '—'], ...config.speeds.map((x) => [x, x])], setKey(id, 'speed'))),
       field('Connector', pick('ld-connector', group.connector, [['', '—'], ...(group.role === 'power' ? config.powerConnectors : config.connectors).map((x) => [x, x])], setKey(id, 'connector'))),
       field('Role', pick('ld-role', group.role || 'data', PORT_ROLES.map((r) => [r, roleName(r)]), (role) => setKey(id, 'role')(role === 'data' ? null : role))),
-      field('Rows', pick('ld-rows', groupRows(group), [1, 2, 3, 4].map((n) => [n, String(n)]), (v) => setKey(id, 'rows')(Number(v) > 1 ? Number(v) : null))),
+      field('Arrangement', pick('ld-rows', arrangementOf(group), arrangementChoices(group), (v) => setGroup(id, (g) => { setArrangement(g, v); }))),
       field('Numbering', pick('ld-order', groupOrder(group), [['down', 'Down (1 above 2)'], ['across', 'Across (1, 2, 3 along the top)']],
-        (v) => setKey(id, 'order')(v === 'across' ? v : null), { disabled: groupRows(group) === 1 })),
+        (v) => setKey(id, 'order')(v === 'across' ? v : null), { disabled: ['row', 'column'].includes(arrangementOf(group)) })),
       field('Side', pick('ld-face', group.face || '', [['', 'Both sides'], ['front', 'Front'], ['rear', 'Rear']], setKey(id, 'face'))),
       field('Name prefix', text('ld-prefix', group.prefix, setKey(id, 'prefix'), { placeholder: 'e.g. eth' })),
       field('First number', number('ld-start', group.start, (n) => setKey(id, 'start')(Number.isInteger(n) ? n : null), { min: 0, placeholder: 'Automatic' })),
@@ -250,6 +251,9 @@ export function openLayoutDesigner({ getObj, getSite, edit, isTemplate, config, 
     const tall = (f) => Math.max(4, layoutExtent(layoutBlocks(obj, f ?? undefined)).rows + 2);
 
     const shorthand = h('input', { type: 'text', name: 'ld-add', autocomplete: 'off', placeholder: 'e.g. 2 x 25G SFP28', 'aria-label': 'Ports to add as a block' });
+    const addShape = h('select', { name: 'ld-add-shape', 'aria-label': 'How the new block is arranged' },
+      [['row', 'Horizontal line'], ['column', 'Vertical line'], ['square', 'Square block']].map(([v, label]) => h('option', { value: v, text: label, selected: v === addAs })));
+    addShape.addEventListener('change', () => { addAs = addShape.value; });
     const add = () => {
       const { groups: parsed, errors } = parsePortShorthand(shorthand.value.trim() || '1 x RJ45', config);
       if (errors.length) return message(errors.join(' '));
@@ -259,6 +263,8 @@ export function openLayoutDesigner({ getObj, getSite, edit, isTemplate, config, 
         pinLayout(o);
         for (const g of parsed) {
           const made = { id: newId('g'), ...g };
+          setArrangement(made, addShape.value);
+          if (defaultFace && made.role !== 'power') made.face = defaultFace;
           Object.assign(made, freeSpot(o, made) ?? {});
           o.portGroups.push(made);
           last = made.id;
@@ -288,7 +294,7 @@ export function openLayoutDesigner({ getObj, getSite, edit, isTemplate, config, 
             canvas.addEventListener('keydown', nudge);
             return [face ? h('div', { class: 'ld-face', text: sideName(face) }) : null, h('div', { class: 'ld-scroll' }, canvas)];
           }),
-          h('div', { class: 'ld-add' }, shorthand, h('button', { type: 'button', class: 'small', text: 'Add block', onclick: add }))),
+          h('div', { class: 'ld-add' }, shorthand, addShape, h('button', { type: 'button', class: 'small', text: 'Add block', onclick: add }))),
         h('div', { class: 'ld-side' },
           port ? portPanel(obj, port) : null,
           group ? blockPanel(obj, site, group, own?.size && template ? own.get(group.id) : null) : h('p', { class: 'hint', text: 'Select a block to change it.' }))),

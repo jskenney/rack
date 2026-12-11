@@ -2,7 +2,7 @@ import { mergeConfig } from '../js/config.js';
 import { addCable } from '../js/model/cables.js';
 import { applyTemplate, saveAsTemplate, templateProto } from '../js/model/edit.js';
 import { adoptModel, layoutDifference, mergeModelPorts, modelBlocks, modelTemplate } from '../js/model/models.js';
-import { canPlaceGroup, expandPorts, freeSpot, layoutBlocks, layoutExtent, placeGroup, splitGroup } from '../js/model/ports.js';
+import { canPlaceGroup, expandPorts, freeSpot, layoutBlocks, layoutExtent, placeGroup, splitGroup, arrangementChoices, arrangementOf, groupGrid, setArrangement, setGroupCount, squareRows } from '../js/model/ports.js';
 import { assert, equal, test } from './harness.js';
 
 const config = mergeConfig(null).config;
@@ -95,4 +95,26 @@ test('a device made from a template shares its block ids', () => {
   const site = { racks: [], rooms: [], templates: [], cables: [], devices: [sw()] };
   const t = saveAsTemplate(site, 'sw');
   equal(templateProto(t).portGroups.map((g) => g.id), ['a', 'b']);
+});
+
+test('a block can be a horizontal line, a vertical line or a square block', () => {
+  const g = { id: 'g', count: 2 };
+  equal([arrangementOf(g), arrangementChoices(g).map(([v]) => v)], ['row', ['row', 'column']]);
+  setArrangement(g, 'column');
+  equal([g.rows, arrangementOf(g), groupGrid(g)], [2, 'column', [[1], [2]]]);
+  setArrangement(g, 'row');
+  equal([g.rows, groupGrid(g)], [undefined, [[1, 2]]]);
+  const big = { id: 'b', count: 24 };
+  equal([squareRows(24), squareRows(8), squareRows(9), squareRows(7), squareRows(2)], [4, 2, 3, 2, 1]);
+  setArrangement(big, 'square');
+  equal([big.rows, arrangementOf(big), groupGrid(big)[0].length], [4, 'square', 6]);
+  setArrangement(big, 'column');
+  equal([big.rows, groupGrid(big).length, groupGrid(big)[0].length], [24, 24, 1]);
+  // changing the count keeps a line a line and a square a square
+  setGroupCount(big, 12);
+  equal([big.rows, arrangementOf(big)], [12, 'column']);
+  setArrangement(big, 'square'); setGroupCount(big, 16);
+  equal([big.rows, arrangementOf(big)], [4, 'square']);
+  setArrangement(big, '2'); setGroupCount(big, 20);
+  equal([big.rows, arrangementOf(big), arrangementChoices(big).map(([v]) => v)], [2, '2', ['row', 'column', 'square', '2', '3']]);
 });

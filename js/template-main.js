@@ -56,10 +56,29 @@ function loadWork() {
   }
 }
 
+// Network ports sit on the back of most equipment, so blocks added on this
+// page start on the rear. Power ports and patch panels (which have both
+// sides) are left alone, as is any block that already says its side.
+function rearByDefault(template, known) {
+  if (template.kind === 'patch-panel') return;
+  for (const group of template.portGroups || []) {
+    if (!known.has(group.id) && !group.face && group.role !== 'power') group.face = 'rear';
+  }
+}
+/** A change from the template form: blocks it adds start on the rear. */
+function changeWithRear(fn) {
+  return store.change((draft) => {
+    const known = new Set(draft.templates.flatMap((t) => (t.portGroups || []).map((g) => g.id)));
+    const result = fn(draft);
+    if (result !== false) for (const t of draft.templates) rearByDefault(t, known);
+    return result;
+  });
+}
+
 // ---- actions shared with the template form ----
 const actions = {
   library: true, // the form shows what suits a library: no devices to apply to
-  change: (fn) => store.change(fn),
+  change: (fn) => changeWithRear(fn),
   select: (selection) => store.select(selection),
   refresh: () => store.set({}),
   warn,
@@ -70,6 +89,7 @@ const actions = {
       getObj: () => find(store.state.site),
       getSite: () => store.state.site,
       edit: (fn) => store.change((draft) => fn(find(draft), draft)),
+      defaultFace: 'rear',
       isTemplate: true,
       config: store.state.config,
       warn,
@@ -95,6 +115,7 @@ function addTemplate(proto, label) {
   store.change((draft) => {
     made = { ...structuredClone(proto), id: newId('t'), name: `New ${label}` };
     for (const group of made.portGroups || []) group.id = newId('g');
+    rearByDefault(made, new Set());
     draft.templates.push(made);
   });
   store.select({ type: 'template', id: made.id });

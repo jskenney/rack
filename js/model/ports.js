@@ -96,7 +96,56 @@ export function transceiverCounts(device) {
 // most switches, or "across": left to right along each row) and `face`
 // ("front" or "rear"). Groups appear left to right in the order they are listed.
 
-export const groupRows = (group) => (Number.isInteger(group.rows) && group.rows > 1 ? Math.min(group.rows, 8) : 1);
+export const MAX_ROWS = 64;
+export const groupRows = (group) => (Number.isInteger(group.rows) && group.rows > 1 ? Math.min(group.rows, MAX_ROWS) : 1);
+
+const countOf = (group) => (Number.isInteger(group.count) && group.count > 0 ? group.count : 0);
+
+/** The rows of the squarest block `count` ports make: 8 → 2 (2 × 4), 9 → 3, 24 → 4. */
+export function squareRows(count) {
+  let best = 1;
+  for (let r = 1; r * r <= count; r++) if (count % r === 0) best = r;
+  return best === 1 && count > 3 ? Math.floor(Math.sqrt(count)) : best;
+}
+
+/**
+ * How a block's ports are arranged: 'row' (a horizontal line), 'column' (a
+ * vertical line), 'square' (the squarest block), or its number of rows as text.
+ */
+export function arrangementOf(group) {
+  const count = countOf(group);
+  const rows = Math.min(groupRows(group), Math.max(count, 1));
+  if (rows <= 1) return 'row';
+  if (rows >= count) return 'column';
+  return rows === squareRows(count) ? 'square' : String(rows);
+}
+
+/** The arrangements offered for a block, as [value, label]; the one it has is always among them. */
+export function arrangementChoices(group) {
+  const count = countOf(group);
+  const square = squareRows(count);
+  const out = [['row', 'Horizontal line']];
+  if (count > 1) out.push(['column', 'Vertical line']);
+  if (square > 1 && square < count) out.push(['square', `Square block (${square} × ${Math.ceil(count / square)})`]);
+  for (const n of [2, 3, 4]) if (n < count && n !== square) out.push([String(n), `${n} rows`]);
+  const now = arrangementOf(group);
+  if (!out.some(([value]) => value === now)) out.push([now, `${now} rows`]);
+  return out;
+}
+
+export function setArrangement(group, value) {
+  const count = countOf(group);
+  const rows = value === 'row' ? 1 : value === 'column' ? count : value === 'square' ? squareRows(count) : Number(value);
+  if (Number.isInteger(rows) && rows > 1) group.rows = Math.min(rows, MAX_ROWS);
+  else delete group.rows;
+}
+
+/** Change how many ports a block has; a vertical line or a square block stays one. */
+export function setGroupCount(group, count) {
+  const was = arrangementOf(group);
+  group.count = count;
+  if (was === 'column' || was === 'square') setArrangement(group, was);
+}
 export const groupOrder = (group) => (group.order === 'across' ? 'across' : 'down');
 
 /**

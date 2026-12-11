@@ -20,7 +20,7 @@ import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
 import { deviceFace, deviceHeight, isRacked, isZeroU, rackHeight } from '../model/placement.js';
 import { btuPerHour, feedsOf, formatWatts, isPowerCable, isPowerSource, loadOf, rackWatts, rackWeight } from '../model/power.js';
 import {
-  groupOrder, groupRows, isPlaced, moveGroup, PORT_ROLES, SINGLE_PORT_ROLES, connectorText, describePortGroups, expandPorts, isCage,
+  arrangementChoices, arrangementOf, setArrangement, setGroupCount, groupOrder, isPlaced, moveGroup, PORT_ROLES, SINGLE_PORT_ROLES, connectorText, describePortGroups, expandPorts, isCage,
   parsePortShorthand, setTransceiver, transceiverChoices, transceiverCounts,
 } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
@@ -371,7 +371,7 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
       { class: 'item-row' },
       numberInput(`pg.${i}.count`, group.count, (count) => {
         if (!isWhole(count)) return reject('A port group needs at least one port.');
-        if (!blocked(group, count)) edit((o) => { o.portGroups[i].count = count; });
+        if (!blocked(group, count)) edit((o) => { setGroupCount(o.portGroups[i], count); });
       }, { title: 'Quantity', 'aria-label': 'Quantity', style: '--w:0.9' }),
       select(`pg.${i}.speed`, group.speed, [['', 'Speed'], ...config.speeds.map((x) => [x, x])], setGroup(i, 'speed'), { 'aria-label': 'Speed', style: '--w:1.6' }),
       select(`pg.${i}.connector`, group.connector, [['', 'Connector'], ...(group.role === 'power' ? config.powerConnectors : config.connectors).map((x) => [x, x])], setGroup(i, 'connector'), { 'aria-label': 'Connector', style: '--w:2' }),
@@ -397,11 +397,11 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
       'div',
       { class: 'item-row layout-row' },
       h('span', { class: 'hint', text: 'Layout' }),
-      select(`pg.${i}.rows`, String(groupRows(group)), [1, 2, 3, 4].map((n) => [String(n), n === 1 ? '1 row' : `${n} rows`]),
-        (v) => edit((o) => setOrDelete(o.portGroups[i], 'rows', Number(v) > 1 ? Number(v) : null)), { 'aria-label': 'Rows', style: '--w:1.7' }),
+      select(`pg.${i}.rows`, arrangementOf(group), arrangementChoices(group),
+        (v) => edit((o) => { setArrangement(o.portGroups[i], v); }), { 'aria-label': 'Arrangement', title: 'How the ports of this block are arranged', style: '--w:2.6' }),
       select(`pg.${i}.order`, groupOrder(group), [['down', 'Down'], ['across', 'Across']],
         (v) => edit((o) => setOrDelete(o.portGroups[i], 'order', v === 'across' ? v : null)),
-        { 'aria-label': 'Numbering', title: 'How the ports are numbered. Down: 1 above 2, 3 above 4. Across: 1, 2, 3 along the top row.', disabled: groupRows(group) === 1, style: '--w:1.6' }),
+        { 'aria-label': 'Numbering', title: 'How the ports are numbered. Down: 1 above 2, 3 above 4. Across: 1, 2, 3 along the top row.', disabled: ['row', 'column'].includes(arrangementOf(group)), style: '--w:1.4' }),
       select(`pg.${i}.face`, group.face || '', [['', 'Any side'], ['front', 'Front'], ['rear', 'Rear']], setGroup(i, 'face'), { 'aria-label': 'Side of the device', title: 'Which side of the device these ports are on', style: '--w:1.9' }),
       placed ? null : h('button', { type: 'button', class: 'icon-button small', text: '←', title: 'Move this block left', 'aria-label': 'Move this block left', disabled: i === 0,
         onclick: () => edit((o) => { moveGroup(o, group.id, -1); }) }),
