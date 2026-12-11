@@ -130,6 +130,145 @@ export function portBlocks(device, face) {
     }));
 }
 
+// ---- designed layouts (DESIGN.md 4.5.2) --------------------------------------
+//
+// A group may also be placed: `x` and `y` are the column and row of its top
+// left port on the faceplate, counted in ports from the top left corner. A
+// group that is not placed follows the placed ones, left to right, as before.
+// `label` names the block ("PCIe slot 2").
+
+const isCell = (n) => Number.isInteger(n) && n >= 0;
+export const isPlaced = (group) => isCell(group.x) && isCell(group.y);
+/** Whether a group shows on a side of the device ('front' or 'rear'); one with no side shows on both. */
+export const onFace = (group, face) => !face || !group.face || group.face === face;
+
+/**
+ * A device's port blocks with where each sits on one side of the device.
+ * @returns {{group: object, grid: (object|null)[][], x: number, y: number, w: number, h: number}[]}
+ */
+export function layoutBlocks(device, face) {
+  const blocks = portBlocks(device, face).map((b) => ({ ...b, w: b.grid[0]?.length ?? 0, h: b.grid.length }));
+  let next = blocks.filter((b) => isPlaced(b.group)).reduce((n, b) => Math.max(n, b.group.x + b.w + 1), 0);
+  for (const block of blocks) {
+    if (isPlaced(block.group)) {
+      block.x = block.group.x;
+      block.y = block.group.y;
+    } else {
+      block.x = next;
+      block.y = 0;
+      next += block.w + 1;
+    }
+  }
+  return blocks;
+}
+
+/** How many columns and rows a side's blocks take up. */
+export function layoutExtent(blocks) {
+  return { cols: blocks.reduce((n, b) => Math.max(n, b.x + b.w), 0), rows: blocks.reduce((n, b) => Math.max(n, b.y + b.h), 0) };
+}
+
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** The sides a group shows on. */
+const facesOf = (group) => (group.face === 'front' || group.face === 'rear' ? [group.face] : ['front', 'rear']);
+
+/** Whether a group could sit at (x, y) without covering another block on any side it shows on. */
+export function canPlaceGroup(device, groupId, x, y) {
+  const group = (device.portGroups || []).find((g) => g.id === groupId);
+  if (!group || !isCell(x) || !isCell(y)) return false;
+  return facesOf(group).every((face) => {
+    const blocks = layoutBlocks(device, face);
+    const mine = blocks.find((b) => b.group.id === groupId);
+    return !blocks.some((b) => b.group.id !== groupId && overlap({ ...mine, x, y }, b));
+  });
+}
+
+/**
+ * Put a group at (x, y). The first time a block is placed, the others are
+ * pinned where they are drawn, so nothing else shifts. Returns false,
+ * changing nothing, if it would cover another block.
+ */
+export function placeGroup(device, groupId, x, y) {
+  if (!canPlaceGroup(device, groupId, x, y)) return false;
+  pinLayout(device);
+  const group = device.portGroups.find((g) => g.id === groupId);
+  group.x = x;
+  group.y = y;
+  return true;
+}
+
+/** Record every block's current position, so that later changes move only what is moved. */
+export function pinLayout(device) {
+  for (const face of ['front', 'rear']) {
+    for (const block of layoutBlocks(device, face)) {
+      if (isPlaced(block.group)) continue;
+      block.group.x = block.x;
+      block.group.y = block.y;
+    }
+  }
+}
+
+/** Where a block of this size first fits, a cell clear of its neighbours, on the sides the group shows on: along the top row, then lower rows. */
+export function freeSpot(device, group, { maxCols = 60, maxRows = 8 } = {}) {
+  const probe = { ...group, id: group.id ?? '\u0000new' };
+  const trial = { ...device, portGroups: [...(device.portGroups || []).filter((g) => g.id !== probe.id), probe] };
+  for (let y = 0; y < maxRows; y++) {
+    for (let x = 0; x < maxCols; x++) {
+      if (canPlaceGroup(trial, probe.id, x, y) && (x === 0 || canPlaceGroup(trial, probe.id, x - 1, y)) && canPlaceGroup(trial, probe.id, x + 1, y)) return { x, y };
+    }
+  }
+  return null;
+}
+
+/** Forget every position: blocks go back to following one another left to right. */
+export function clearLayout(device) {
+  for (const group of device.portGroups || []) {
+    delete group.x;
+    delete group.y;
+  }
+}
+
+/**
+ * Split a block in two after its port `at` (1-based): the second block takes
+ * the rest, right beside the first. Cables, addresses and other per-port
+ * details follow their ports. `site` may be null for a template.
+ * @returns {object|null} the new group
+ */
+export function splitGroup(site, device, groupId, at) {
+  const groups = device.portGroups || [];
+  const index = groups.findIndex((g) => g.id === groupId);
+  const group = groups[index];
+  if (!group || !Number.isInteger(at) || at < 1 || at >= group.count) return null;
+  pinLayout(device);
+  const rest = { ...structuredClone(group), id: newId('g'), count: group.count - at };
+  delete rest.label;
+  // Default names carry on from the first block; a prefixed or explicitly numbered block needs its start moved.
+  if (Number.isInteger(group.start) || group.prefix) rest.start = (Number.isInteger(group.start) ? group.start : 1) + at;
+  const moved = (portId) => {
+    const [g, n] = String(portId).split(':');
+    return g === groupId && Number(n) > at ? `${rest.id}:${Number(n) - at}` : portId;
+  };
+  group.count = at;
+  groups.splice(index + 1, 0, rest);
+  for (const [id, value] of Object.entries(device.ports || {})) {
+    const to = moved(id);
+    if (to === id) continue;
+    device.ports[to] = value;
+    delete device.ports[id];
+  }
+  for (const cable of site?.cables || []) {
+    for (const end of [cable.a, cable.b]) if (end?.device === device.id && end.port) end.port = moved(end.port);
+  }
+  // Beside the first block if there is room, else the first free place.
+  const first = layoutBlocks(device, facesOf(group)[0]).find((b) => b.group.id === groupId);
+  delete rest.x;
+  delete rest.y;
+  const beside = { x: first.x + first.w + 1, y: first.y };
+  const spot = canPlaceGroup(device, rest.id, beside.x, beside.y) ? beside : freeSpot(device, rest);
+  if (spot) Object.assign(rest, spot);
+  return rest;
+}
+
 /** Move a group one place earlier or later on the faceplate. */
 export function moveGroup(device, groupId, by) {
   const groups = device.portGroups || [];

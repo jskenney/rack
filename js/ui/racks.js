@@ -3,7 +3,7 @@
 import { kindOf, statusOf } from '../config.js';
 import { deviceFace, deviceHeight, isRacked, isZeroU, rackHeight } from '../model/placement.js';
 import { bayCols, bayRows, carrierOf, isChassis } from '../model/chassis.js';
-import { portBlocks } from '../model/ports.js';
+import { layoutBlocks, layoutExtent } from '../model/ports.js';
 import { btuPerHour, formatWatts, rackWatts, rackWeight } from '../model/power.js';
 import { rackGroups, sortedRacks } from '../model/rooms.js';
 import { h, s } from './dom.js';
@@ -49,7 +49,27 @@ const CELL = 7; // one port and its gap
 /** The device's ports as small squares, right-aligned: filled when cabled, coloured by role. */
 function drawPorts(device, height, { face, cabled, right }) {
   const maxRows = Math.max(1, Math.floor((height - 4) / CELL));
-  const blocks = portBlocks(device, face === 'rear' ? 'rear' : 'front').map(({ grid }) => {
+  const side = face === 'rear' ? 'rear' : 'front';
+  const laid = layoutBlocks(device, side);
+  const extent = layoutExtent(laid);
+  // The designed layout, as it is, when it fits the device's height and the room beside its name.
+  if (laid.length && extent.rows <= maxRows && extent.cols * CELL <= right - 74) {
+    const width = extent.cols * CELL;
+    const top = Math.max(2, (Math.min(height, Math.max(extent.rows * CELL + 3, U)) - extent.rows * CELL) / 2);
+    const group = s('g', { class: 'device-ports' }, s('rect', { x: right - width - 4, y: 1.5, width: width + 4, height: height - 3, class: 'device-body-fill' }));
+    for (const block of laid) {
+      block.grid.forEach((row, r) => row.forEach((port, c) => {
+        if (!port) return;
+        const special = port.role !== 'data' && port.role !== 'power';
+        group.append(s('rect', {
+          x: right - width + (block.x + c) * CELL, y: top + (block.y + r) * CELL, width: CELL - 2, height: CELL - 2, rx: 1,
+          class: `port${cabled.has(`${device.id}|${port.id}`) ? ' cabled' : ''}${special ? ` role-${port.role}` : ''}`,
+        }, s('title', { text: `${block.group.label ? `${block.group.label}: ` : ''}${port.name}${special ? ` (${port.role === 'ipmi' ? 'IPMI' : port.role})` : ''}` })));
+      }));
+    }
+    return group;
+  }
+  const blocks = laid.map(({ grid }) => {
     if (grid.length <= maxRows) return grid;
     // Too many rows for this device's height: keep the numbering, use the rows there are.
     const ports = grid[0].flatMap((_, c) => grid.map((row) => row[c])).filter(Boolean);

@@ -2856,3 +2856,186 @@ details.inspector-section details.inspector-section {
 .fp-port.xcvr {
   background-image: linear-gradient(135deg, var(--accent) 0 4px, transparent 4px);
 }
+
+/* ---- port layout (DESIGN.md 5.24) ---------------------------------------- */
+
+.lp {
+  position: relative;
+  flex: none;
+}
+
+.lp-block {
+  position: absolute;
+  display: grid;
+  grid-auto-rows: var(--cell);
+  border-radius: 3px;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+  background: var(--surface);
+}
+
+.lp-block.own {
+  outline-style: dashed;
+  outline-color: var(--muted);
+}
+
+.lp .fp-port,
+.lp .fp-gap {
+  min-width: 0;
+  width: calc(var(--cell) - 4px);
+  height: calc(var(--cell) - 4px);
+  margin: 2px;
+  box-sizing: border-box;
+}
+
+.fp-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.fp {
+  flex-wrap: nowrap;
+}
+
+.dialog.layout-dialog {
+  width: min(1180px, 96vw);
+  max-width: none;
+}
+
+.ld-main {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.ld-canvases {
+  flex: 1;
+  min-width: 0;
+}
+
+.ld-side {
+  flex: none;
+  width: 250px;
+}
+
+.ld-face {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ld-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.ld-canvas {
+  width: max-content;
+  padding: 6px;
+  touch-action: none;
+  background-color: var(--bg);
+}
+
+.ld-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ld-canvas .lp {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: var(--cell) var(--cell);
+}
+
+.ld-canvas .lp-block {
+  cursor: grab;
+  user-select: none;
+}
+
+.ld-canvas .lp-block.selected {
+  outline: 2px solid var(--accent);
+  z-index: 1;
+}
+
+.ld-canvas .lp-block.dragging {
+  cursor: grabbing;
+  z-index: 2;
+  opacity: 0.9;
+  outline: 2px solid #2e9d5b;
+}
+
+.ld-canvas .lp-block.dragging.bad {
+  outline-color: var(--error-border);
+}
+
+.ld-canvas .fp-port {
+  font-size: 10px;
+}
+
+.ld-canvas .fp-port.selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.ld-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  max-width: 420px;
+}
+
+.ld-add input {
+  flex: 1;
+}
+
+.ld-panel + .ld-panel {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.ld-panel h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.ld-field {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 12.5px;
+}
+
+.ld-field input,
+.ld-field select {
+  min-width: 0;
+  width: 100%;
+}
+
+.ld-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ld-split {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.ld-split input {
+  width: 56px;
+}
+
+.ld-message {
+  min-height: 1.3em;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--error-border);
+}

@@ -993,6 +993,57 @@ if the save added it.
   are added complete (serials and addresses kept) and the clipboard emptied.
   The layout they came from is not changed.
 
+### 5.24 Port layout designer and model layouts
+
+**Positions.** A port group may carry `x` and `y`: the column and row of its
+top left port on the faceplate, counted in ports from the top left corner,
+and `label` ("PCIe slot 2"). Front and rear are separate grids; a group with
+no `face` is on both.
+
+- A group without a position follows the placed ones, left to right with a
+  one-cell gap, so layouts from before this feature draw as they did.
+- Placing one block pins every other block where it is drawn, so only the
+  moved block moves. Blocks may not overlap; "Tidy up" forgets all positions.
+- `layoutBlocks(device, face)` is the one source for the inspector picture,
+  the designer, the rack view (which draws the layout as designed when it
+  fits the device's height, and otherwise folds it as before) and the
+  Explorer (which keeps its working bands but lists blocks in layout order,
+  with their labels).
+
+**Designer.** A dialog on a device or a template: one canvas, or Front and
+Rear once any block is on one side only.
+
+- Drag a block to a cell (green when free, red when another block is there);
+  arrow keys move the selected block.
+- The selected block's label, port count, speed, connector, role, rows,
+  numbering, side, name prefix and first number are edited beside it. A block
+  that grows onto a neighbour moves to the first free place.
+- "Split after port N" makes two blocks; cables, addresses, transceivers and
+  port names follow their ports. Removing a block, or ports from it, is
+  refused while a port being removed has a cable or details.
+- On a device, clicking a port sets its name and role. A template has no
+  single ports: its IPMI port is a one-port block with that role.
+- Every action is one undo step; the dialog has its own Undo button.
+
+**Model layouts.** A template is the default for its `manufacturer` and
+`model` (compared ignoring case; a template that names no manufacturer
+matches any).
+
+- A device block came from the model when the template has a block with the
+  same id (devices made from a template, and templates saved from a device,
+  share ids). Any other block is the device's own.
+- Editing a device's make or model to one with a template: with no ports,
+  the device takes the template's blocks and is linked to it; with ports, the
+  user is asked, and blocks with a cable or port details are kept as the
+  device's own. CSV import adopts the layout for devices without ports.
+- Applying a template (the tick list), or "Update from model" in the
+  designer, merges port blocks instead of replacing them: the model's blocks
+  are added or updated, the device's own blocks stay, and a block is not
+  shrunk below a port in use. An own block the new layout covers loses its
+  position and is drawn after the others.
+- No library of real models is shipped; a model is designed once and travels
+  in the layout JSON.
+
 ### 5.23 Transceivers
 
 A port in a cage (a connector matching SFP, XFP, CFP or GBIC, so SFP+, SFP28

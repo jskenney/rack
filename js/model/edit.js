@@ -2,6 +2,7 @@
 // side effects; the store wraps calls to provide undo and autosave.
 
 import { newId } from './ids.js';
+import { mergeModelPorts } from './models.js';
 import { deviceFace, deviceHeight, devicesOverlap, fits, isRacked, isZeroU, rackHeight } from './placement.js';
 
 const find = (list, id) => list.find((item) => item.id === id);
@@ -393,7 +394,7 @@ export function templateProto(template) {
  */
 export function applyTemplate(site, config, templateId, onlyIds = null) {
   const template = find(site.templates, templateId);
-  const result = { updated: 0, heightSkipped: [] };
+  const result = { updated: 0, heightSkipped: [], portsKept: [] };
   if (!template) return result;
   for (const device of site.devices) {
     if (device.template !== templateId) continue;
@@ -405,6 +406,11 @@ export function applyTemplate(site, config, templateId, onlyIds = null) {
         if (!placeDevice(site, config, device.id, device.rack, device.u, value)) {
           result.heightSkipped.push(device.name);
         }
+        continue;
+      }
+      // Port blocks are merged, so the device's own blocks and what is cabled stay (DESIGN.md 4.5.3).
+      if (key === 'portGroups') {
+        result.portsKept.push(...mergeModelPorts(site, device, template).kept);
         continue;
       }
       device[key] = structuredClone(value);

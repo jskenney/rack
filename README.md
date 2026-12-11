@@ -55,6 +55,18 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   faceplate (rows, numbering, side, order). The small picture there, the
   explorer and the rack view at 140% zoom or more all show ports in that
   layout, with IPMI and other special ports coloured.
+- **Design layout…** in a device's or template's Ports section opens the
+  port layout designer: drag each block of ports to where it sits on the
+  device (blocks snap to a grid, one port a cell), add, split or remove
+  blocks, give a block a label such as "PCIe slot 2", and click a port to
+  name it or mark it as IPMI. Arrow keys move the selected block.
+- **Model layouts:** a template is the default port layout for its make and
+  model. Give a device that model and it takes the layout (it asks first if
+  the device already has ports; a CSV import does the same for devices
+  without ports). A block added to one device, such as an add-on card, is
+  that device's own and is drawn with a dashed edge: applying the template
+  again updates the model's blocks and keeps the device's own blocks, its
+  cables, addresses and transceivers.
 - **Transceivers:** an SFP, SFP+, SFP28 or QSFP port can be marked as holding
   a transceiver, such as SFP+ to RJ45. In the device's Ports section, the
   **Modules** line sets every port of a block at once, and **Per-port

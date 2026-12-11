@@ -28,6 +28,8 @@ import { traceCable } from './model/trace.js';
 import { createStore } from './store.js';
 import { drawCables as drawCableLayer } from './ui/cables.js';
 import { ask, confirmAction, formDialog } from './ui/dialog.js';
+import { openLayoutDesigner } from './ui/layout.js';
+import { adoptModel, modelTemplate } from './model/models.js';
 import { h } from './ui/dom.js';
 import { installDrag } from './ui/drag.js';
 import { explorerDevices, renderExplorer } from './ui/explorer.js';
@@ -990,6 +992,41 @@ const actions = {
     }
   },
   select: (selection) => store.select(selection),
+  /** Open the port layout designer on a device or a template (DESIGN.md 5.24). */
+  designLayout(type, id) {
+    const find = (site) => (type === 'template' ? site.templates : site.devices)?.find((x) => x.id === id);
+    if (!find(store.state.site) || store.state.config.readOnly) return;
+    openLayoutDesigner({
+      getObj: () => find(store.state.site),
+      getSite: () => store.state.site,
+      edit: (fn) => store.change((draft) => fn(find(draft), draft)),
+      isTemplate: type === 'template',
+      config: store.state.config,
+      warn,
+      undo: () => store.undo(),
+    });
+  },
+  /** A device's make or model was edited: offer the layout of the template for that model (DESIGN.md 4.5.3). */
+  async modelChanged(id) {
+    const device = store.state.site.devices.find((d) => d.id === id);
+    const template = device && modelTemplate(store.state.site, device);
+    if (!template?.portGroups?.length || device.template === template.id) return;
+    const count = device.portGroups?.length ?? 0;
+    if (count) {
+      const ok = await confirmAction(
+        `Use the “${template.name}” port layout on ${device.name}?`,
+        `Its ${plural(count, 'port block')} will be replaced by the model’s. Blocks with a cable or recorded port details are kept as this device’s own.`,
+        'Use model layout');
+      if (!ok) return;
+    }
+    store.change((draft) => {
+      const d = draft.devices.find((x) => x.id === id);
+      const t = draft.templates.find((x) => x.id === template.id);
+      if (!d || !t) return false;
+      adoptModel(draft, d, t, { replace: count > 0 });
+    });
+    if (!count) showMessage(`${device.name} took the port layout of “${template.name}”.`, 'info', { timeout: 5000 });
+  },
   startCabling,
   explore,
   refresh: () => store.refresh(),

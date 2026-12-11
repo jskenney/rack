@@ -4,6 +4,7 @@
 // field of that name. Only "Name" (or "Serial") is needed; a cell left empty
 // never erases what is already recorded.
 
+import { adoptModel, modelTemplate } from './models.js';
 import { isChassis, setBay } from './chassis.js';
 import { addDevice, firstFit, placeDevice } from './edit.js';
 import { newId } from './ids.js';
@@ -295,6 +296,9 @@ export function importDevices(site, config, rows) {
     if (row.alert) device.alert = { ...(device.alert || {}), text: row.alert };
     if (row.tags) device.tags = [...new Set(row.tags.split(/[\s,;]+/).filter(Boolean))];
     applyDetails(device, row, extras, config, (text) => note(line, text));
+    // A device with no ports whose model has a template takes that model's layout (DESIGN.md 4.5.3).
+    const model = device.portGroups?.length ? null : modelTemplate(site, device);
+    if (model?.portGroups?.length) adoptModel(site, device, model);
 
     let height = null;
     if (row.height) {

@@ -71,7 +71,7 @@ test('templates: applying pushes fields but keeps identity; height only where it
   t.cpus = [{ model: 'EPYC 9354', count: 1, cores: 32 }];
   t.height = 2;
   const result = applyTemplate(s, config, t.id);
-  equal(result, { updated: 1, heightSkipped: ['web-01'] });
+  equal(result, { updated: 1, heightSkipped: ['web-01'], portsKept: [] });
   equal(s.devices[0].cpus[0].model, 'EPYC 9354');
   equal([s.devices[0].name, s.devices[0].serial, 'height' in s.devices[0]], ['web-01', 'SN123', false]);
 

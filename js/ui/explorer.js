@@ -11,7 +11,7 @@ import {
 } from '../model/cables.js';
 import { isChassis, locationText, nodesOf } from '../model/chassis.js';
 import { deviceHeight, isRacked } from '../model/placement.js';
-import { describePortGroups, expandPorts, portBlocks } from '../model/ports.js';
+import { describePortGroups, expandPorts, layoutBlocks } from '../model/ports.js';
 import { searchDevices } from '../model/search.js';
 import { traceCable } from '../model/trace.js';
 import { cableColor } from './cables.js';
@@ -109,7 +109,7 @@ function card(site, config, device, view) {
   // Ports are laid out as on the faceplate; a long row is folded into bands
   // so the card stays a workable width.
   const BAND = 12;
-  const groups = portBlocks(device).map(({ group, grid }) => {
+  const groups = layoutBlocks(device).sort((a, b) => a.y - b.y || a.x - b.x).map(({ group, grid }) => {
     const bands = [];
     for (let from = 0; from < grid[0].length; from += BAND) bands.push(grid.map((row) => row.slice(from, from + BAND)));
     const rowOf = (side) =>
@@ -122,7 +122,7 @@ function card(site, config, device, view) {
               : h('span', { class: 'x-gap' })))))));
     const where = group.face ? ` · ${group.face}` : '';
     return h('div', { class: 'x-group' },
-      h('div', { class: 'x-group-label', text: describePortGroups({ portGroups: [group] }) + where }),
+      h('div', { class: 'x-group-label', text: (group.label ? `${group.label} · ` : '') + describePortGroups({ portGroups: [group] }) + where }),
       panel ? [rowOf('front'), rowOf('rear')] : rowOf(null));
   });
 

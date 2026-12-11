@@ -15,11 +15,12 @@ import {
   breakoutLegs, cableAt, endFromKey, endKey, endLabel, mismatch, portOf, removeBreakout, removeCable, setCableEnd, socketChoices, transceiverFix,
 } from '../model/cables.js';
 import { newId } from '../model/ids.js';
+import { layoutDifference } from '../model/models.js';
 import { describeTrace, farEndFrom, traceCable } from '../model/trace.js';
 import { deviceFace, deviceHeight, isRacked, isZeroU, rackHeight } from '../model/placement.js';
 import { btuPerHour, feedsOf, formatWatts, isPowerCable, isPowerSource, loadOf, rackWatts, rackWeight } from '../model/power.js';
 import {
-  groupOrder, groupRows, moveGroup, portBlocks, PORT_ROLES, SINGLE_PORT_ROLES, connectorText, describePortGroups, expandPorts, isCage,
+  groupOrder, groupRows, isPlaced, moveGroup, PORT_ROLES, SINGLE_PORT_ROLES, connectorText, describePortGroups, expandPorts, isCage,
   parsePortShorthand, setTransceiver, transceiverChoices, transceiverCounts,
 } from '../model/ports.js';
 import { hardwareSummary, storageLabel } from '../model/summary.js';
@@ -30,6 +31,7 @@ import {
 } from '../model/chassis.js';
 import { checkDialog, confirmAction } from './dialog.js';
 import { h } from './dom.js';
+import { plate, plateFaces, roleName } from './layout.js';
 
 const has = (v) => v != null && v !== '' && !(Array.isArray(v) && v.length === 0);
 
@@ -193,13 +195,16 @@ const ASSET_FIELDS = [
 ];
 const TEMPLATE_ASSET_FIELDS = ASSET_FIELDS.filter(([key]) => key === 'manufacturer' || key === 'model');
 
-function assetSection(obj, edit, isTemplate) {
+function assetSection(obj, edit, isTemplate, onModel) {
   const list = isTemplate ? TEMPLATE_ASSET_FIELDS : ASSET_FIELDS;
   const hasData = list.some(([key]) => has(obj[key])) || has(obj.tags);
   return collapsible(
     'asset', isTemplate ? 'Model' : 'Asset', hasData,
     list.map(([key, label, type]) =>
-      row(label, textInput(key, obj[key], (v) => edit((o) => setOrDelete(o, key, v)), type ? { type } : {}))),
+      row(label, textInput(key, obj[key], (v) => {
+        edit((o) => setOrDelete(o, key, v));
+        if (onModel && (key === 'model' || key === 'manufacturer')) onModel();
+      }, type ? { type } : {}))),
     isTemplate ? null : row('Tags', textInput('tags', (obj.tags || []).join(', '), (v) =>
       edit((o) => {
         const tags = [...new Set(v.split(',').map((t) => t.trim()).filter(Boolean))];
@@ -316,39 +321,31 @@ function hardwareSection(obj, edit, config, isTemplate) {
 
 // ---- ports ---------------------------------------------------------------
 
-const roleName = (r) => (r === 'ipmi' ? 'IPMI' : r === 'mgmt' ? 'Management' : r[0].toUpperCase() + r.slice(1));
-
 /**
- * A small picture of the device's ports as they sit on it: blocks left to
- * right, cabled ports filled, and ports with a special role (IPMI and so on)
+ * A small picture of the device's ports as they sit on it, drawn from its
+ * layout: cabled ports filled, and ports with a special role (IPMI and so on)
  * coloured and named, so the right socket can be found on the real thing.
  */
 export function faceplate(device, site) {
-  const plate = (face, label) => {
-    const blocks = portBlocks(device, face).filter((b) => face ? b.group.face === face : !b.group.face);
-    if (!blocks.length) return null;
-    return h('div', { class: 'fp' },
-      label ? h('span', { class: 'fp-face', text: label }) : null,
-      blocks.map(({ grid }) =>
-        h('div', { class: 'fp-block', style: `grid-template-columns:repeat(${grid[0].length}, 1fr)` },
-          grid.flat().map((port) => {
-            if (!port) return h('span', { class: 'fp-gap' });
-            const cabled = site && cableAt(site, { device: device.id, port: port.id });
-            const special = port.role !== 'data';
-            return h('span', {
-              class: `fp-port${cabled ? ' cabled' : ''}${special ? ` role-${port.role}` : ''}${port.xcvr ? ' xcvr' : ''}`,
-              title: `${port.name}${special ? ` — ${roleName(port.role)}` : ''}${[port.speed, port.connector].some(Boolean) ? ` — ${[port.speed, connectorText(port)].filter(Boolean).join(' ')}` : ''}${cabled ? ' — cabled' : ''}`,
-              text: port.name.length <= 3 ? port.name : '',
-            });
-          }))));
-  };
   const roles = [...new Set(expandPorts(device).map((p) => p.role).filter((r) => r !== 'data'))];
   return h('div', { class: 'faceplate', 'aria-label': 'Port layout' },
-    plate(null, (device.portGroups || []).some((g) => g.face) ? 'Any' : ''), plate('front', 'Front'), plate('rear', 'Rear'),
+    plateFaces(device).map((face) => h('div', { class: 'fp' },
+      face ? h('span', { class: 'fp-face', text: face === 'front' ? 'Front' : 'Rear' }) : null,
+      h('div', { class: 'fp-scroll' }, plate(device, face, { site })))),
     h('div', { class: 'fp-legend' },
       site ? h('span', null, h('i', { class: 'fp-port cabled' }), 'Cabled') : null,
       expandPorts(device).some((p) => p.xcvr) ? h('span', null, h('i', { class: 'fp-port xcvr' }), 'Transceiver') : null,
       roles.map((r) => h('span', null, h('i', { class: `fp-port role-${r}` }), roleName(r)))));
+}
+
+/** How a device's blocks stand against its model's, in a few words. */
+function modelNote(site, device) {
+  const diff = layoutDifference(site, device);
+  if (!diff) return '';
+  const template = site.templates.find((t) => t.id === device.template);
+  if (!template?.portGroups?.length) return '';
+  const parts = [diff.added ? `${diff.added} own block${diff.added === 1 ? '' : 's'}` : '', diff.changed ? `${diff.changed} changed` : '', diff.missing ? `${diff.missing} missing` : ''].filter(Boolean);
+  return `Model layout: ${template.name}${parts.length ? ` (${parts.join(', ')})` : ''}`;
 }
 
 function portsSection(obj, edit, { site, config, actions, isTemplate }) {
@@ -393,7 +390,8 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
       })
     );
 
-  // How the group sits on the faceplate (DESIGN.md 4.5).
+  // How the group sits on the faceplate (DESIGN.md 4.5). Once blocks are placed in the designer, order is set there.
+  const placed = groups.some(isPlaced);
   const layoutRow = (group, i) =>
     h(
       'div',
@@ -405,9 +403,9 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
         (v) => edit((o) => setOrDelete(o.portGroups[i], 'order', v === 'across' ? v : null)),
         { 'aria-label': 'Numbering', title: 'How the ports are numbered. Down: 1 above 2, 3 above 4. Across: 1, 2, 3 along the top row.', disabled: groupRows(group) === 1, style: '--w:1.6' }),
       select(`pg.${i}.face`, group.face || '', [['', 'Any side'], ['front', 'Front'], ['rear', 'Rear']], setGroup(i, 'face'), { 'aria-label': 'Side of the device', title: 'Which side of the device these ports are on', style: '--w:1.9' }),
-      h('button', { type: 'button', class: 'icon-button small', text: '←', title: 'Move this block left', 'aria-label': 'Move this block left', disabled: i === 0,
+      placed ? null : h('button', { type: 'button', class: 'icon-button small', text: '←', title: 'Move this block left', 'aria-label': 'Move this block left', disabled: i === 0,
         onclick: () => edit((o) => { moveGroup(o, group.id, -1); }) }),
-      h('button', { type: 'button', class: 'icon-button small', text: '→', title: 'Move this block right', 'aria-label': 'Move this block right', disabled: i === groups.length - 1,
+      placed ? null : h('button', { type: 'button', class: 'icon-button small', text: '→', title: 'Move this block right', 'aria-label': 'Move this block right', disabled: i === groups.length - 1,
         onclick: () => edit((o) => { moveGroup(o, group.id, 1); }) })
     );
 
@@ -461,6 +459,10 @@ function portsSection(obj, edit, { site, config, actions, isTemplate }) {
     groups.length ? h('p', { class: 'summary', text: describePortGroups(obj) }) : null,
     groups.map((group, i) => [groupRow(group, i), layoutRow(group, i), transceiverRow(group, i)]),
     groups.length ? faceplate(obj, isTemplate ? null : site) : null,
+    h('div', { class: 'item-row' },
+      h('button', { type: 'button', class: 'small', text: 'Design layout…', title: 'Place the port blocks where they sit on the device, split blocks, and name or mark single ports',
+        onclick: () => actions.designLayout(isTemplate ? 'template' : 'device', obj.id) }),
+      !isTemplate && modelNote(site, obj) ? h('span', { class: 'hint', text: modelNote(site, obj) }) : null),
     !isTemplate && transceiverCounts(obj).length
       ? h('p', { class: 'hint', text: `Transceivers fitted: ${transceiverCounts(obj).map(([c, n]) => `${n} × ${c}`).join(', ')}.` })
       : null,
@@ -944,7 +946,7 @@ function deviceForm(device, site, config, actions) {
       'form',
       { class: 'form', onsubmit: (e) => e.preventDefault() },
       host || (!isChassis(device) && ['pdu', 'switch', 'patch-panel', 'blank'].includes(device.kind)) ? null : baysSection(device, site, actions, reject),
-      assetSection(device, edit, false),
+      assetSection(device, edit, false, () => actions.modelChanged(device.id)),
       hardwareSection(device, edit, config, false),
       portsSection(device, edit, { site, config, actions, isTemplate: false }),
       linksSection(device, edit, config)
@@ -980,13 +982,14 @@ function templateForm(template, site, config, actions) {
         h('button', { type: 'button', text: 'Apply to devices…', disabled: linked.length === 0, onclick: async () => {
           const ids = await checkDialog({
             title: `Apply “${template.name}” to which devices?`,
-            text: 'Kind, height, model, hardware and port groups on the ticked devices will be replaced by the template’s. Names, serials, addresses and notes are kept.',
+            text: 'Kind, height, model and hardware on the ticked devices will be replaced by the template’s, and its port blocks added or updated. Port blocks added to a device, ports in use, names, serials, addresses and notes are kept.',
             items: linked.map((d) => ({ id: d.id, label: d.name, detail: locationText(site, d) })),
           });
           if (!ids?.length) return;
           let result;
           change((draft) => { result = applyTemplate(draft, config, template.id, ids); });
           if (result.heightSkipped.length) warn(`Height was not changed where the device would no longer fit: ${result.heightSkipped.join(', ')}.`);
+          if (result.portsKept.length) warn(`${result.portsKept.slice(0, 3).join('. ')}${result.portsKept.length > 3 ? ` and ${result.portsKept.length - 3} more` : ''}.`);
         } }),
         h('button', { type: 'button', class: 'danger', text: 'Delete template', onclick: async () => {
           const ok = linked.length === 0 || await confirmAction(
