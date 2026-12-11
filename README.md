@@ -3,7 +3,13 @@
 A static web app for drawing and maintaining datacenter rack layouts. No build
 step and no server-side code: copy this directory to any web server.
 
-See [DESIGN.md](DESIGN.md) for the full design and build order.
+Documentation:
+
+- [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md): how to use it, for the
+  engineer recording rooms, racks, devices and cabling.
+- [docs/ADMIN.md](docs/ADMIN.md): hosting and configuring it, including
+  every `config.json` setting.
+- [DESIGN.md](DESIGN.md): the design and the data model.
 
 ## Using it
 
