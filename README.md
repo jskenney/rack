@@ -76,9 +76,13 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   empty cages left fits a transceiver in the next free one and tells you; a
   mismatched cable's details offer **Fit a transceiver** as a one-click fix.
   Ports with one are marked with a corner notch; search `has:transceiver`.
-- **Import CSV** (bottom right, or drop a `.csv` file on the page) adds or
-  updates devices from a spreadsheet. It reads the columns **Devices CSV**
-  writes; only `Name` or `Serial` is required. A row updates the device with
+- **Import** (bottom right) opens a dialog that lists what can be brought
+  in and takes one file, chosen with its button or dropped on it: a
+  **templates JSON** adds its templates to this layout's, a **layout JSON**
+  replaces the layout on screen, and a **CSV** adds or updates devices from
+  a spreadsheet. Each asks before changing anything, and dropping a file
+  anywhere on the page does the same. A CSV may hold any of the columns
+  **Export** writes for devices; only `Name` or `Serial` is required. A row updates the device with
   the same serial, else the only device with the same name, else adds one.
   Empty cells change nothing, missing racks are created, and a device that
   does not fit where the row says is kept and listed. You see a summary before
@@ -190,7 +194,11 @@ See [DESIGN.md](DESIGN.md) for the full design and build order.
   `{ "label": "Graphs", "url": "https://mon.example/host/{hostname}" }`
   (`{ipmi}`, `{ip}`, `{hostname}`, `{fqdn}`, `{name}`, `{serial}`,
   `{assetTag}`), and one-off links in a device's **Links** section.
-- **Print** and **Devices CSV** are at the bottom right; **Save as SVG** is in
+- **Export** (bottom right) saves devices, cables, addresses, rack capacity
+  or power sources as a CSV file: pick one, tick the fields you want, and
+  download. The fields ticked are remembered per kind in the browser.
+- **Templates** (bottom right) opens the template designer.
+- **Print** is at the bottom right; **Save as SVG** is in
   a rack's details. The **Issues** list at the bottom links to each problem.
 - Press `/` to search by name, serial, IP, model, tag, status or anything else
   recorded; devices that do not match are dimmed.

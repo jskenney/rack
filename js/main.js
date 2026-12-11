@@ -29,6 +29,7 @@ import { createStore } from './store.js';
 import { drawCables as drawCableLayer } from './ui/cables.js';
 import { ask, confirmAction, formDialog } from './ui/dialog.js';
 import { openLayoutDesigner } from './ui/layout.js';
+import { showExport, showImport } from './ui/transfer.js';
 import { adoptFromLibrary, libraryOnly, looksLikeTemplates, parseTemplates } from './model/library.js';
 import { adoptModel, modelTemplate } from './model/models.js';
 import { h } from './ui/dom.js';
@@ -223,11 +224,39 @@ async function importCsvFile(file) {
   showMessage(`Imported ${file.name}: ${trial.created} added, ${trial.updated} updated.`, 'info', { timeout: 6000 });
 }
 
+/** Add the templates of a templates file to this layout; one with the same id replaces the layout's. */
+async function importTemplatesFile(data, name) {
+  if (store.state.config.readOnly) return showMessage('This page is read-only, so nothing can be imported.');
+  const parsed = parseTemplates(data);
+  if (!parsed.ok) return showMessage(`${name} could not be imported. ${parsed.errors.slice(0, 3).join(' ')}`);
+  if (!parsed.templates.length) return showMessage(`${name} has no templates.`);
+  const have = new Set(store.state.site.templates.map((t) => t.id));
+  const replaced = parsed.templates.filter((t) => have.has(t.id));
+  const ok = await ask({
+    title: `Import ${plural(parsed.templates.length, 'template')} from ${name}?`,
+    text: `They are added to this layout's templates.${replaced.length ? ` ${plural(replaced.length, 'template')} already here ${replaced.length === 1 ? 'is' : 'are'} replaced; devices made from ${replaced.length === 1 ? 'it' : 'them'} do not change until you apply the template.` : ''} One undo reverses the import.`,
+    details: parsed.templates.slice(0, 12).map((t) => `${t.name}${have.has(t.id) ? ' (replaces the one here)' : ''}`),
+    actions: [{ label: 'Cancel', value: false }, { label: 'Import', value: true }],
+  });
+  if (!ok) return;
+  store.change((site) => {
+    for (const t of parsed.templates) {
+      const at = site.templates.findIndex((x) => x.id === t.id);
+      if (at >= 0) site.templates[at] = structuredClone(t);
+      else site.templates.push(structuredClone(t));
+    }
+  });
+  showMessage(`Imported ${plural(parsed.templates.length, 'template')} from ${name}. They are under Templates in the left panel.`, 'info', { timeout: 6000 });
+}
+
 async function openFile(file, handlePromise) {
   if (!file) return;
   if (isCsv(file)) return importCsvFile(file);
   const result = await readJsonFile(file);
   if (result.status === 'error') return showMessage(result.error);
+  // A templates file (no racks or devices of its own) adds templates; a layout replaces the layout.
+  const isLayoutFile = Array.isArray(result.data?.racks) || Array.isArray(result.data?.devices);
+  if (!isLayoutFile && looksLikeTemplates(result.data)) return importTemplatesFile(result.data, file.name);
   const handle = (await handlePromise?.catch(() => null)) || null;
   if (await okToReplace(file.name)) adoptSite(result.data, file.name, handle?.kind === 'file' ? { handle } : undefined);
 }
@@ -326,6 +355,7 @@ async function restoreTo(index) {
 
 // Which fields device labels show: the user's last choice in this browser, else the site's default.
 const LABEL_FIELDS_KEY = 'rack:ui:labelFields';
+const EXPORT_FIELDS_KEY = 'rack:ui:exportFields';
 function labelFields() {
   const known = new Set(LABEL_FIELDS.map((f) => f.id));
   let stored = null;
@@ -1448,7 +1478,35 @@ function wireControls() {
     const face = e.target.closest('button')?.dataset.face;
     if (face) store.set({ face });
   });
-  $('export-devices').addEventListener('click', () => downloadCsv(inventoryRows(store.state.site, store.state.config), 'devices.csv'));
+  $('export-devices').addEventListener('click', () => {
+    const { site, config } = store.state;
+    let chosen = {};
+    try { chosen = JSON.parse(localStorage.getItem(EXPORT_FIELDS_KEY) ?? '{}') || {}; } catch { /* start with every field */ }
+    showExport({
+      chosen,
+      onChoice: (id, fields) => {
+        chosen[id] = fields;
+        try { localStorage.setItem(EXPORT_FIELDS_KEY, JSON.stringify(chosen)); } catch { /* not remembered */ }
+      },
+      onDownload: (rows, filename) => downloadCsv(rows, filename),
+      sets: [
+        { id: 'devices', label: 'Devices', filename: 'devices.csv', rows: () => inventoryRows(site, config),
+          text: 'One row per device: where it is, its identity, hardware, ports and addresses. Import reads this file back in.' },
+        { id: 'cables', label: 'Cables', filename: 'cables.csv', rows: () => scheduleCsv(site, config),
+          text: 'One row per cable, network and power: both ends, label, type, colour and length.' },
+        { id: 'addresses', label: 'Addresses', filename: 'addresses.csv', rows: () => addressCsv(site),
+          text: 'One row per port that records an IP address, with its network, VLAN and MAC.' },
+        { id: 'racks', label: 'Rack capacity', filename: 'rack-capacity.csv', rows: () => rackReportCsv(rackReport(site, config)),
+          text: 'One row per rack: units used and free, power draw and headroom, heat and weight.' },
+        { id: 'power', label: 'Power sources', filename: 'power-capacity.csv', rows: () => powerReportCsv(powerReport(site)),
+          text: 'One row per PDU and UPS: outlets used, load, capacity and headroom.' },
+      ],
+    });
+  });
+  $('templates-page').addEventListener('click', () => {
+    persistNow(); // unsaved changes are kept in this browser and are here on return
+    location.assign('template.html');
+  });
   $('print').addEventListener('click', printPage);
   $('labels').addEventListener('click', labelsForView);
   $('reports').addEventListener('click', openReports);
@@ -1472,11 +1530,15 @@ function wireControls() {
       },
     });
   });
-  $('import-devices').addEventListener('click', () => $('csv-input').click());
-  $('csv-input').addEventListener('change', (e) => {
-    if (e.target.files[0]) importCsvFile(e.target.files[0]);
-    e.target.value = '';
-  });
+  $('import-devices').addEventListener('click', () => showImport({
+    accept: '.csv,text/csv,.json,application/json',
+    onFile: openFile,
+    kinds: [
+      { title: 'Devices — a CSV file', text: 'Adds devices, or updates those with the same serial or name. Only Name or Serial is required; any column Export writes for devices is read, plus IP, IPMI IP, MAC, CPU, RAM, Storage and others. Columns it does not know are kept as extra fields.' },
+      { title: 'Templates — a JSON file', text: 'A templates.json from the template designer. Its templates are added to this layout’s templates; one already here is replaced.' },
+      { title: 'A whole layout — a JSON file', text: 'A layout saved from this page. It replaces the layout on screen, after asking if you have unsaved changes.' },
+    ],
+  }));
   window.addEventListener('beforeprint', () => fillAllRacks(el.racks));
   el.viewCables.addEventListener('click', () => {
     endCabling();

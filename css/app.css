@@ -3119,3 +3119,92 @@ details.inspector-section details.inspector-section {
 .tpl-plate .fp-port {
   font-size: 10.5px;
 }
+
+/* ---- import and export dialogs (DESIGN.md 5.26) -------------------------- */
+
+.dialog.transfer-dialog {
+  width: min(620px, 94vw);
+  max-width: none;
+}
+
+.dialog.export-dialog {
+  width: min(760px, 94vw);
+}
+
+.transfer-kinds {
+  margin: 0 0 14px;
+}
+
+.transfer-kinds dt {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.transfer-kinds dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 16px;
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.drop-zone.over,
+.drop-zone:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  outline: none;
+}
+
+.export-sets {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.export-set {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.export-set.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.export-set > span {
+  display: grid;
+  gap: 1px;
+}
+
+.export-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 3px 12px;
+  max-height: 34vh;
+  overflow: auto;
+  margin: 6px 0 4px;
+}
+
+.export-fields label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.check-all strong {
+  margin-right: 6px;
+}

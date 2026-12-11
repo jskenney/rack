@@ -784,7 +784,7 @@ devices by kind, status or tag.
 ### 5.10 Export and print
 
 - **JSON** — the full layout (section 2.2).
-- **CSV** — device inventory ("Devices CSV" in the status bar); cable schedule
+- **CSV** — device inventory ("Export" in the status bar, section 5.26); cable schedule
   (in the Cables view).
 - **Print** — "Print" in the status bar prints the current view without the
   controls, in light colours whatever the theme. Racks are scaled so a rack
@@ -999,6 +999,28 @@ if the save added it.
 - **Cut into another layout:** the devices are not in that layout, so they
   are added complete (serials and addresses kept) and the clipboard emptied.
   The layout they came from is not changed.
+
+### 5.26 Import and Export dialogs
+
+**Import.** One status-bar button opens a dialog that names the three kinds
+of file and takes one, chosen or dropped on the dialog. A file dropped
+anywhere else on the page goes the same way. The file decides what happens:
+
+- `.csv`: devices are added or updated (section 5.11), after a preview.
+- JSON with `racks` or `devices`: a layout; it replaces the one on screen,
+  after asking when there are unsaved changes.
+- other JSON with a `templates` list (or a bare list): its templates are
+  added to the layout's `templates`, replacing any with the same id, after a
+  confirmation that lists them. One undo step.
+
+**Export.** One button opens a dialog listing what can be saved as CSV
+(devices, cables, addresses, rack capacity, power sources), each with a line
+saying what a row is. The fields of the chosen kind are tick boxes; the file
+holds only the ticked columns, in their usual order. Ticks are remembered per
+kind under `rack:ui:exportFields`. The exports in the Cables view and the
+Reports dialog remain, with every field.
+
+**Templates** in the status bar opens `template.html`.
 
 ### 5.25 Template library, template designer and starting over
 

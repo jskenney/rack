@@ -2,6 +2,7 @@ import { mergeConfig } from '../js/config.js';
 import { templateProto, addDevice } from '../js/model/edit.js';
 import { adoptFromLibrary, libraryOnly, looksLikeTemplates, parseTemplates, templatesFile } from '../js/model/library.js';
 import { emptySite } from '../js/model/schema.js';
+import { pickColumns } from '../js/ui/transfer.js';
 import { assert, equal, test } from './harness.js';
 
 test('a template library is a list or {templates}, and entries get stable ids', () => {
@@ -33,4 +34,10 @@ test('config: template addresses and the start-over switch', () => {
   const { config } = mergeConfig({ api: { load: '/l', template_load: ' /t ', template_save: '/ts' }, startOver: false });
   equal(config.api, { load: '/l', save: '', template_load: '/t', template_save: '/ts', logon: '' });
   equal([config.startOver, mergeConfig(null).config.startOver], [false, true]);
+});
+
+test('export keeps only the chosen fields, in the file\'s own order', () => {
+  const rows = [['Name', 'Rack', 'U'], ['a', '107', 3], ['b', '108', 9]];
+  equal(pickColumns(rows, ['U', 'Name']), [['Name', 'U'], ['a', 3], ['b', 9]]);
+  equal(pickColumns(rows, []), [[], [], []]);
 });
