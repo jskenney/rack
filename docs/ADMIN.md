@@ -166,6 +166,7 @@ hidden by default; show it with `"buttons": { "settings": true }`.
 | `defaultRackHeight` | `42` | Height in U of a new rack |
 | `uNumbering` | `"bottom-up"` | `"bottom-up"` puts U1 at the bottom; `"top-down"` at the top |
 | `startOver` | `true` | Offer the **Start over** button |
+| `showSource` | `false` | Show where the layout came from (a file name, `site.json`, an address) in the top bar |
 | `showNewLayoutLabel` | `false` | Show "New layout" in the top bar beside a layout started from nothing |
 | `buttons` | see section 7 | Which controls the layout page shows |
 
