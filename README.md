@@ -325,22 +325,3 @@ Each loaded address keeps its own unsaved edits in the browser.
 on every load, so replacing the files on the server is enough: no hard reload.
 It takes effect from the second visit after it is first installed, and only
 over HTTPS (or `localhost`). Keep `sw.js` beside the page.
-
-## Running locally
-
-Browsers will not load the app from a `file://` URL. Serve the directory:
-
-```bash
-python3 -m http.server 8000
-```
-
-Then open `http://localhost:8000/`. Tests run in the browser at
-`http://localhost:8000/tests/`.
-
-## Status
-
-All seven stages of the build order are done: loading, rack view, editing,
-drag and drop, undo, autosave, asset and hardware detail, ports and their
-layout, templates, search, cabling, patch-panel tracing, the cable schedule,
-the cabling explorer, rooms and rows, the floor view, printing and exports,
-multi-node chassis, breakout cables, and power with the power explorer.
