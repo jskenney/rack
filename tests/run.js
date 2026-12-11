@@ -11,6 +11,7 @@ import './network.test.js';
 import './planning.test.js';
 import './report.test.js';
 import './layout.test.js';
+import './library.test.js';
 import './transceiver.test.js';
 import './power.test.js';
 import './examples.test.js';

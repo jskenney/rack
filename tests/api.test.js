@@ -25,8 +25,8 @@ test('api: one trip to the logon page, not a loop', () => {
 });
 
 test('api: config addresses are tidied', () => {
-  equal(mergeConfig(null).config.api, { load: '', save: '', logon: '' });
+  equal(mergeConfig(null).config.api, { load: '', save: '', template_load: '', template_save: '', logon: '' });
   const merged = mergeConfig({ api: { load: ' /api/load ', save: 7 } });
-  equal(merged.config.api, { load: '/api/load', save: '', logon: '' });
+  equal(merged.config.api, { load: '/api/load', save: '', template_load: '', template_save: '', logon: '' });
   assert(merged.warnings.some((w) => /"api"/.test(w)), 'a non-text address is reported');
 });

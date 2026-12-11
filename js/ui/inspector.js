@@ -975,11 +975,12 @@ function templateForm(template, site, config, actions) {
       row('Kind', select('template-kind', template.kind || 'other', config.kinds.map((k) => [k.id, k.label]), set('kind'))),
       row('Height (U)', numberInput('template-height', deviceHeight(template), (height) =>
         isWhole(height) ? edit((t) => setOrDelete(t, 'height', height === 1 ? null : height)) : reject('Height must be a whole number of at least 1.'))),
-      h('p', { class: 'hint', text: `${linked.length} device${linked.length === 1 ? ' was' : 's were'} made from this template. Editing the template does not change them until you apply it.` }),
+      actions.library ? null : h('p', { class: 'hint', text: `${linked.length} device${linked.length === 1 ? ' was' : 's were'} made from this template. Editing the template does not change them until you apply it.` }),
       h(
         'div',
         { class: 'form-actions' },
-        h('button', { type: 'button', text: 'Apply to devices…', disabled: linked.length === 0, onclick: async () => {
+        actions.library ? h('button', { type: 'button', text: 'Duplicate', onclick: () => actions.duplicateTemplate(template.id) })
+        : h('button', { type: 'button', text: 'Apply to devices…', disabled: linked.length === 0, onclick: async () => {
           const ids = await checkDialog({
             title: `Apply “${template.name}” to which devices?`,
             text: 'Kind, height, model and hardware on the ticked devices will be replaced by the template’s, and its port blocks added or updated. Port blocks added to a device, ports in use, names, serials, addresses and notes are kept.',

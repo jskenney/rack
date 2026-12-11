@@ -19,3 +19,10 @@ test('examples: config.example.json matches the built-in defaults', async () => 
   equal(example, DEFAULTS);
   equal(mergeConfig(example).warnings, []);
 });
+
+test('the example template library loads', async () => {
+  const { parseTemplates } = await import('../js/model/library.js');
+  const parsed = parseTemplates(await load('templates.example.json'));
+  assert(parsed.ok);
+  equal(parsed.templates.length, 3);
+});

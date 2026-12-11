@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "templates": [
+    {
+      "id": "tpl-sw-24sfp",
+      "name": "24-port 10G SFP+ switch",
+      "kind": "switch",
+      "manufacturer": "Example",
+      "model": "SW-24X",
+      "portGroups": [
+        {
+          "id": "sfp",
+          "count": 24,
+          "speed": "10G",
+          "connector": "SFP+",
+          "rows": 2,
+          "x": 0,
+          "y": 0,
+          "label": "SFP+"
+        },
+        {
+          "id": "q",
+          "count": 2,
+          "speed": "100G",
+          "connector": "QSFP28",
+          "x": 13,
+          "y": 0,
+          "label": "Uplinks",
+          "role": "uplink"
+        },
+        {
+          "id": "m",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "mgmt",
+          "x": 16,
+          "y": 0,
+          "label": "Mgmt"
+        }
+      ]
+    },
+    {
+      "id": "tpl-srv-2u",
+      "name": "2U dual-socket server",
+      "kind": "server",
+      "height": 2,
+      "manufacturer": "Example",
+      "model": "SRV-2U",
+      "cpus": [
+        {
+          "qty": 2,
+          "model": "16-core",
+          "cores": 16
+        }
+      ],
+      "memory": [
+        {
+          "qty": 8,
+          "size": "32GB",
+          "type": "DDR4"
+        }
+      ],
+      "portGroups": [
+        {
+          "id": "ipmi",
+          "count": 1,
+          "speed": "1G",
+          "connector": "RJ45",
+          "role": "ipmi",
+          "face": "rear",
+          "x": 0,
+          "y": 0,
+          "label": "IPMI"
+        },
+        {
+          "id": "lan",
+          "count": 2,
+          "speed": "10G",
+          "connector": "RJ45",
+          "face": "rear",
+          "x": 2,
+          "y": 0,
+          "label": "LAN"
+        }
+      ]
+    },
+    {
+      "id": "tpl-pp-24",
+      "name": "24-port patch panel",
+      "kind": "patch-panel",
+      "portGroups": [
+        {
+          "id": "p",
+          "count": 24,
+          "connector": "RJ45"
+        }
+      ]
+    }
+  ]
+}

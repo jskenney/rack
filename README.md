@@ -227,6 +227,35 @@ Neither file is part of this repository. Examples to copy from are in
 | `site.minimal.example.json` | The least a layout can contain |
 | `config.example.json` | Every config key with its default value |
 
+## Templates made easy
+
+- **`templates.json`** beside the page is a library of templates:
+  `{ "templates": [ { "name": "...", "kind": "switch", "model": "...",
+  "portGroups": [...] } ] }`. See `examples/templates.example.json`. Every
+  layout opened on the page offers them under **Templates**, marked
+  *library*; nothing has to be built in a layout first.
+- A library template is copied into a layout the first time you use it there
+  (drag it into a rack, or give a device its model). From then on the layout
+  holds its own copy, which travels in the layout's JSON and can be edited
+  there without changing the library.
+- **`template.html`** is the template designer. Start a template from the
+  nearest kind (server, switch, patch panel, chassis, PDU, UPS), set its
+  name, make and model, height, hardware and ports, and place the ports with
+  **Design layout…**. **Save JSON** downloads `templates.json`; **Open JSON**
+  (or dropping a file) reads a templates file, or takes the templates out of
+  a layout file. Unsaved work is kept in the browser.
+- With `api.template_load` and `api.template_save` in `config.json`, both
+  pages read the library from the server and the designer's **Save** posts
+  it back (see below). Without them, `templates.json` is used.
+
+## Starting over
+
+**Start over** at the bottom right clears everything and leaves an empty
+layout, for instance after trying the example. It asks first. A published
+`site.json`, a `?load=` address or the server's copy is not changed, and is
+shown again on reload until you save over it. `"startOver": false` in
+`config.json` hides the button.
+
 ## Saving to a server
 
 Every history entry the page writes has a `by` field (empty when no name was
@@ -249,6 +278,23 @@ addresses in `config.json`:
 - A rack layout is recognised by a `racks` or `devices` list; an empty new
   layout is `{"racks": []}`.
 - Shift+click on **Save** saves a JSON file instead.
+
+### Templates on the server
+
+```json
+{ "api": { "load": "/api/rack/load", "save": "/api/rack/save",
+           "template_load": "/api/template/load", "template_save": "/api/template/save",
+           "logon": "/login" } }
+```
+
+- `template_load` returns `{ "templates": [...] }` (a bare list also works);
+  `{ "templates": [] }` is an empty library.
+- `template_save` receives the same shape by POST as `application/json`; any
+  2xx reply counts as saved, 401/403 as "log on", 409 as "newer copy".
+- On `template.html`, valid JSON that is not a template library, or a 401 or
+  403, sends the browser to `logon`, once, as for layouts. The main page
+  never redirects for templates: if the library cannot be read it falls back
+  to `templates.json`, then to none.
 
 ## Linking to a layout
 

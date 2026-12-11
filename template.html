@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rack templates</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/template-main.js"></script>
+  <script>
+    // Keeps scripts and styles fresh after the site is updated (see sw.js).
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  </script>
+</head>
+<body class="template-page">
+  <header class="app-header">
+    <h1>Template designer</h1>
+    <span id="source" class="source"></span>
+    <span class="spacer"></span>
+    <a href="./" class="tpl-back">Rack layouts</a>
+    <button id="open" type="button" title="Open a templates file, or a layout file to take its templates. You can also drop a file on the page.">Open JSON</button>
+    <input id="file-input" type="file" accept=".json,application/json" hidden>
+    <span class="button-group">
+      <button id="undo" type="button" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M7.5 4.5 3.5 8.5l4 4M4 8.5h7.5a4.5 4.5 0 0 1 0 9H8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="redo" type="button" class="icon-button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m12.5 4.5 4 4-4 4M16 8.5H8.5a4.5 4.5 0 0 0 0 9H12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </span>
+    <button id="save" type="button" class="primary">Save JSON</button>
+  </header>
+  <div id="messages" class="messages" aria-live="polite"></div>
+  <main class="workspace">
+    <aside id="list" class="side-panel" aria-label="Templates"></aside>
+    <div class="canvas-wrap">
+      <span id="save-state" class="save-state" role="status" hidden></span>
+      <div id="preview" class="canvas tpl-preview"></div>
+    </div>
+    <aside id="inspector" class="side-panel inspector" aria-label="Template details" hidden></aside>
+  </main>
+  <footer class="status-bar">
+    <span id="counts"></span>
+    <span class="spacer"></span>
+    <span class="hint">Put the saved file beside the page as templates.json, and every layout offers these templates.</span>
+  </footer>
+</body>
+</html>

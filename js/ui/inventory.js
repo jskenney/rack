@@ -28,7 +28,9 @@ export function renderInventory(container, {
       { class: item.templateId ? 'with-action' : '' },
       h('button', { type: 'button', class: 'chip', 'data-drag-generic': i, onclick: () => onAdd(item.proto) },
         swatch(config, item.proto), h('span', { class: 'chip-label', text: item.label })),
-      item.templateId
+      item.library
+        ? h('span', { class: 'hint chip-tag', text: 'library', title: 'From the template library. It is copied into this layout when you first use it.' })
+        : item.templateId
         ? h('button', {
             type: 'button',
             class: `small${selected?.type === 'template' && selected.id === item.templateId ? ' selected' : ''}`,
@@ -58,6 +60,7 @@ export function renderInventory(container, {
         templates.length
           ? h('ul', { class: 'plain-list' }, templates)
           : h('p', { class: 'hint', text: 'Select a device and choose “Save as template” to reuse its model.' }),
+        h('p', { class: 'hint' }, h('a', { href: 'template.html', text: 'Template designer' }), ' builds a library of templates for every layout.'),
       ]
     : [];
 

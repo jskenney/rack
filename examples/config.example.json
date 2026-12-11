@@ -275,6 +275,9 @@
   "api": {
     "load": "",
     "save": "",
+    "template_load": "",
+    "template_save": "",
     "logon": ""
-  }
+  },
+  "startOver": true
 }

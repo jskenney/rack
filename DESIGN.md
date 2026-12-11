@@ -1000,6 +1000,41 @@ if the save added it.
   are added complete (serials and addresses kept) and the clipboard emptied.
   The layout they came from is not changed.
 
+### 5.25 Template library, template designer and starting over
+
+**Library.** `templates.json` beside the page, or the reply of
+`api.template_load`, is `{ "schema": 1, "templates": [...] }` (a bare list
+is accepted). Entries are the same objects as a layout's `templates`. An
+entry without an `id` gets `lib-<name as a slug>`, so the same file gives
+the same ids on every load.
+
+- The palette lists the layout's own templates, then the library templates
+  the layout has no copy of (same id), marked "library".
+- Making a device from a library template, or giving a device a model that
+  only the library has, copies that template into the layout first, in the
+  same undo step. The layout's copy then wins over the library's: layouts
+  stay complete on their own (section 4.4) and a library change never alters
+  a saved layout by itself.
+- `templates.json` is in `.gitignore`, like `site.json` and `config.json`;
+  the repository ships `examples/templates.example.json`.
+
+**Designer (`template.html`).** A second page using the same store, template
+form and port layout designer on a layout that holds only templates: list
+and starters on the left, a large faceplate in the middle, the form on the
+right. Unsaved work is kept under `rack:templates:work`. Opening a file with
+templates on screen adds its templates; the same id replaces. Save downloads
+`templates.json`, or POSTs to `api.template_save` when the library came from
+`api.template_load` (Shift+click still downloads).
+
+**Server.** `api.template_load` / `api.template_save` follow section 2.5 on
+the designer page, including the single logon redirect. The main page only
+reads the library and never redirects for it.
+
+**Start over.** A footer button replaces the layout with an empty one and
+drops the browser's working copy, after a confirmation. It does not touch a
+published file or the server. `startOver: false` hides it; read-only pages
+never show it.
+
 ### 5.24 Port layout designer and model layouts
 
 **Positions.** A port group may carry `x` and `y`: the column and row of its

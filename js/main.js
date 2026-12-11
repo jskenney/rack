@@ -29,6 +29,7 @@ import { createStore } from './store.js';
 import { drawCables as drawCableLayer } from './ui/cables.js';
 import { ask, confirmAction, formDialog } from './ui/dialog.js';
 import { openLayoutDesigner } from './ui/layout.js';
+import { adoptFromLibrary, libraryOnly, looksLikeTemplates, parseTemplates } from './model/library.js';
 import { adoptModel, modelTemplate } from './model/models.js';
 import { h } from './ui/dom.js';
 import { installDrag } from './ui/drag.js';
@@ -89,10 +90,13 @@ let lastMatches = [];
 let hoverId = null; // device under the pointer, whose cables are shown
 let cablingBanner = null;
 
-/** Built-in generic devices followed by the layout's own templates. */
+let library = []; // templates from templates.json or config.json "api.template_load" (DESIGN.md 2.6)
+
+/** Built-in generic devices, the layout's own templates, then library templates it has no copy of. */
 const palette = () => [
   ...GENERICS,
   ...store.state.site.templates.map((t) => ({ label: t.name, proto: templateProto(t), templateId: t.id })),
+  ...libraryOnly(store.state.site, library).map((t) => ({ label: t.name, proto: templateProto(t), templateId: t.id, library: true })),
 ];
 
 function pickResult(id) {
@@ -452,6 +456,19 @@ function discard() {
   el.messages.replaceChildren();
   if (published) store.setSite(parseSite(JSON.parse(published.json)).site, publishedName, { base: published.info });
   else store.setSite(emptySite(), null);
+}
+
+/** Clear everything and begin with an empty layout (config.json "startOver": false hides it). */
+async function startOver() {
+  const ok = await confirmAction(
+    'Start over with an empty layout?',
+    `Everything on screen is cleared, including changes you have not saved.${api ? ' The copy on the server stays as it is until you save.' : published ? ` The published ${publishedName} is not changed, and is shown again when the page is reloaded.` : ''} Save a JSON file first if you may want this layout back.`,
+    'Start over'
+  );
+  if (!ok) return;
+  clearWorking();
+  el.messages.replaceChildren();
+  store.setSite(emptySite(), null);
 }
 
 async function confirmDiscard() {
@@ -1009,7 +1026,8 @@ const actions = {
   /** A device's make or model was edited: offer the layout of the template for that model (DESIGN.md 4.5.3). */
   async modelChanged(id) {
     const device = store.state.site.devices.find((d) => d.id === id);
-    const template = device && modelTemplate(store.state.site, device);
+    // The layout's own templates first, then the library's.
+    const template = device && (modelTemplate(store.state.site, device) ?? modelTemplate({ templates: library }, device));
     if (!template?.portGroups?.length || device.template === template.id) return;
     const count = device.portGroups?.length ?? 0;
     if (count) {
@@ -1021,7 +1039,7 @@ const actions = {
     }
     store.change((draft) => {
       const d = draft.devices.find((x) => x.id === id);
-      const t = draft.templates.find((x) => x.id === template.id);
+      const t = adoptFromLibrary(draft, library, template.id);
       if (!d || !t) return false;
       adoptModel(draft, d, t, { replace: count > 0 });
     });
@@ -1111,7 +1129,10 @@ const actions = {
   },
   addUnracked(proto) {
     let device;
-    store.change((draft) => { device = addDevice(draft, proto); });
+    store.change((draft) => {
+      adoptFromLibrary(draft, library, proto.template);
+      device = addDevice(draft, proto);
+    });
     store.select({ type: 'device', id: device.id });
   },
 };
@@ -1201,6 +1222,7 @@ function render(state) {
   el.floor.hidden = !hasLayout || !inFloor;
   el.outputs.hidden = !hasLayout;
   $('import-devices').hidden = Boolean(state.config.readOnly);
+  $('start-over').hidden = Boolean(state.config.readOnly) || state.config.startOver === false;
   // Heading for the printed page, which has none of the controls.
   el.printTitle.textContent = [site.name || config.title, inRacks && state.face === 'rear' ? 'rear view' : '', new Date().toLocaleDateString()].filter(Boolean).join(' — ');
   // Front and rear only differ once something is half depth.
@@ -1430,6 +1452,7 @@ function wireControls() {
   $('print').addEventListener('click', printPage);
   $('labels').addEventListener('click', labelsForView);
   $('reports').addEventListener('click', openReports);
+  $('start-over').addEventListener('click', startOver);
   $('history').addEventListener('click', () => {
     const { site, pending, config } = store.state;
     showHistory({
@@ -1598,6 +1621,7 @@ function wireControls() {
     create: (proto, rackId, u) => {
       let device;
       const ok = store.change((draft) => {
+        adoptFromLibrary(draft, library, proto.template);
         device = addDevice(draft, proto);
         // A zero-U device goes on the side of the rack it is dropped on, wherever in it.
         if (proto.mount) return mountZeroU(draft, device.id, rackId, proto.mount);
@@ -1701,9 +1725,10 @@ async function start() {
     setWorkingSource(address.load.url);
     loadedByAddress = true;
   }
-  const [configResult, siteResult] = await Promise.all([
+  const [configResult, siteResult, templatesResult] = await Promise.all([
     fetchOptionalJson('config.json'),
     address.loadGiven !== null ? loadFromAddress(address) : fetchOptionalJson('site.json'),
+    fetchOptionalJson('templates.json'),
   ]);
 
   const { config, warnings } = mergeConfig(configResult.status === 'ok' ? configResult.data : null);
@@ -1735,6 +1760,19 @@ async function start() {
   }
   if (config.theme === 'light' || config.theme === 'dark') document.documentElement.dataset.theme = config.theme;
 
+  // The template library: the server's when it gives one, else templates.json beside the page.
+  let templatesFound = templatesResult;
+  if (config.api.template_load) {
+    const answer = await apiLoad(config.api.template_load, looksLikeTemplates);
+    if (answer.state === 'layout') templatesFound = { status: 'ok', data: answer.data };
+  }
+  let libraryError = templatesFound.status === 'error' ? templatesFound.error : null;
+  if (templatesFound.status === 'ok') {
+    const parsed = parseTemplates(templatesFound.data);
+    if (parsed.ok) library = parsed.templates;
+    else libraryError = `The template library could not be used. ${parsed.errors.slice(0, 3).join(' ')}`;
+  }
+
   store = createStore(config, { persist: persistSoon });
   store.subscribe(scheduleRender);
   wireControls();
@@ -1745,6 +1783,7 @@ async function start() {
   if (apiWarning) {
     showMessage(apiWarning, 'warning', logonUrl(config.api.logon, location.href) ? { actions: [{ label: 'Log on', run: goToLogon }] } : {});
   }
+  if (libraryError) showMessage(libraryError, 'warning');
   if (siteFound.status === 'error') showMessage(siteFound.error);
   if (siteFound.status === 'ok') {
     const json = JSON.stringify(siteFound.data);
