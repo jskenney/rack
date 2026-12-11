@@ -1266,7 +1266,7 @@ function render(state) {
   if (document.activeElement !== el.siteName) el.siteName.value = site.name || '';
   // A layout started from nothing has no source worth showing.
   el.source.textContent = source && source !== 'New layout' ? source : '';
-  el.siteName.title = source ? `Layout name (loaded from ${source})` : 'Layout name';
+  el.siteName.title = source && source !== 'New layout' ? `Layout name (loaded from ${source})` : 'Layout name';
   el.saveState.hidden = !hasLayout;
   el.saveState.textContent = dirty
     ? (api ? 'Changes not saved to the server' : 'Unsaved local changes')
