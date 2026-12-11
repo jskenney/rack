@@ -1234,29 +1234,23 @@ Each stage leaves a usable tool.
 
 ## 10. Sample data
 
-The maintainer's existing layout is a text file of lines in the form
-`RACK/UNITS  name  notes`, where `UNITS` is a comma-separated list of the U
-positions the device occupies. It converts as follows, and the result becomes
-`examples/site.example.json`:
+`examples/site.example.json` is a made-up layout, not anyone's real
+equipment: one 42U rack in a small room, with a data switch and a management
+switch, a file server, three web servers, three virtualization hosts, three
+Docker hosts and a Windows server. Every server has an IPMI port cabled to
+the management switch and a 10G port cabled to the data switch; names,
+addresses, serials and models are invented, with addresses in two named
+networks. Two devices carry an alert, so statuses are shown.
 
-| Legacy                                   | New |
-|------------------------------------------|-----|
-| `R1/30,31`                               | `rack` = rack named "R1", `u: 30`, `height: 2` |
-| Hostname (`srv-01`)                | `name`, `kind: "server"` |
-| `Networking Switch …`                    | `kind: "switch"`, `name` from the remaining text |
-| `Vendor 2x100,8x25`                    | `manufacturer`, plus port groups 2 × 100G QSFP28 and 8 × 25G SFP28 |
-| `12x10`                                  | 12 × 10G RJ45 (10G is RJ45 unless the note says otherwise) |
-| `24x10 (SFP)`                            | 24 × 10G SFP+ |
-| `Networking Switch IT`                 | `kind: "switch"`, `owner: "IT"`, no ports defined |
-| Description (`Web Server`)            | `role` |
-| `(16 core)`                              | a `cpus` entry carrying only the core count |
-| `<font color=red>Hardware Failure</font>`| `status: "failed"`, `alert` with `severity: "critical"` |
-| `<font color=blue>Move from …</font>`    | `status: "to-move"`, `alert` with `severity: "info"` |
+It is there to show a filled-in layout: designed port layouts, cables,
+addresses and hardware. `examples/site.minimal.example.json` shows the other
+end of the range, a device with nothing but a name and a position.
 
-Three racks and roughly forty devices, most with nothing more
-than a name, position and role — which is exactly the minimal end of the range
-this tool must handle well. This conversion is done once by hand; importing the
-legacy format is not an application feature.
+Text-based layouts of the form `RACK/UNITS  name  notes` convert by hand:
+the units give `u` and `height`, the name gives `name`, and the notes give
+`role`, with any highlighted remark becoming a `status` and an `alert`.
+Importing such a format is not an application feature; CSV import (section
+5.11) is the supported route.
 
 ## 11. Decisions
 

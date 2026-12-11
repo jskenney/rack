@@ -49,15 +49,15 @@
       "model": "SRV-2U",
       "cpus": [
         {
-          "qty": 2,
-          "model": "16-core",
+          "count": 2,
+          "model": "Example 16-core",
           "cores": 16
         }
       ],
       "memory": [
         {
-          "qty": 8,
-          "size": "32GB",
+          "count": 8,
+          "sizeGB": 32,
           "type": "DDR4"
         }
       ],

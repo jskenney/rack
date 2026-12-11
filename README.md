@@ -231,7 +231,7 @@ Neither file is part of this repository. Examples to copy from are in
 
 | File | What it is |
 |------|------------|
-| `site.example.json` | A three-rack sample layout |
+| `site.example.json` | A made-up single rack: two switches, a file server, web, virtualization, Docker and Windows servers, all cabled |
 | `site.minimal.example.json` | The least a layout can contain |
 | `config.example.json` | Every config key with its default value |
 

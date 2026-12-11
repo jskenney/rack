@@ -227,6 +227,7 @@ function wire() {
     if (file) openFile(file);
   });
   $('save').addEventListener('click', (e) => save(e.shiftKey));
+  $('rack-layout').addEventListener('click', () => location.assign('./'));
   $('undo').addEventListener('click', () => store.undo());
   $('redo').addEventListener('click', () => store.redo());
   window.addEventListener('keydown', (e) => {

@@ -5,6 +5,18 @@ import { deviceHeight } from './placement.js';
 import { describePortGroups, expandPorts } from './ports.js';
 import { hardwareSummary } from './summary.js';
 
+const SPECIAL = ['ipmi', 'mgmt', 'console', 'power'];
+/** The device's main port: the first ordinary port that records an address (IP first, else MAC). */
+const mainPort = (d) => {
+  const ports = expandPorts(d).filter((p) => !SPECIAL.includes(p.role));
+  return ports.find((p) => p.ip) ?? ports.find((p) => p.mac);
+};
+/** Its remote-management port: the IPMI port, else a management port. */
+const ipmiPort = (d) => {
+  const ports = expandPorts(d);
+  return ports.find((p) => p.role === 'ipmi') ?? ports.find((p) => p.role === 'mgmt');
+};
+
 export function inventoryRows(site, config) {
   const racks = new Map(site.racks.map((r) => [r.id, r]));
   const label = (list, id) => list.find((x) => x.id === id)?.label ?? id ?? '';
@@ -12,7 +24,7 @@ export function inventoryRows(site, config) {
   const header = [
     'Name', 'Kind', 'Role', 'Status', 'Alert', 'Rack', 'U', 'Height (U)', 'Chassis', 'Bay', 'Hostname', 'Domain', 'Manufacturer',
     'Model', 'Serial', 'Asset tag', 'Tracking no.', 'Owner', 'Purchased', 'Warranty ends', 'Tags', 'Hardware',
-    'Ports', 'IP addresses', 'Notes',
+    'Ports', 'IP addresses', 'IP', 'MAC', 'IPMI IP', 'IPMI MAC', 'Notes',
   ];
   const rows = [...site.devices]
     .sort((a, b) =>
@@ -24,7 +36,8 @@ export function inventoryRows(site, config) {
       at(d) ? racks.get(at(d).rack)?.name : '', at(d) ? at(d).u : '', hostOf(site, d) ? '' : deviceHeight(d), hostOf(site, d)?.name, hostOf(site, d) ? d.bay : '', d.hostname, d.domain,
       d.manufacturer, d.model, d.serial, d.assetTag, d.trackingNumber, d.owner, d.purchased, d.warrantyEnds,
       (d.tags || []).join(' '), hardwareSummary(d), describePortGroups(d),
-      expandPorts(d).filter((p) => p.ip).map((p) => `${p.name}: ${p.ip}`).join('; '), d.notes,
+      expandPorts(d).filter((p) => p.ip).map((p) => `${p.name}: ${p.ip}`).join('; '),
+      mainPort(d)?.ip, mainPort(d)?.mac, ipmiPort(d)?.ip, ipmiPort(d)?.mac, d.notes,
     ]);
   return [header, ...rows];
 }
