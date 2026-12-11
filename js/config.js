@@ -89,6 +89,8 @@ export const DEFAULTS = Object.freeze({
   api: { load: '', save: '', template_load: '', template_save: '', logon: '' },
   // Whether the page offers "Start over" (clear everything and begin with an empty layout).
   startOver: true,
+  // Whether a layout started from nothing says "New layout" beside its name in the top bar.
+  showNewLayoutLabel: false,
   // Which buttons and controls the layout page shows. `false` hides one. This
   // tidies the page; it is not access control (see `readOnly` for that).
   buttons: {

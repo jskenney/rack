@@ -191,10 +191,11 @@ function setButtons(on) {
 /** The sections: which settings each holds, and its form. */
 const SECTIONS = [
   {
-    id: 'general', label: 'General', keys: ['title', 'readOnly', 'theme', 'defaultRackHeight', 'uNumbering'],
+    id: 'general', label: 'General', keys: ['title', 'readOnly', 'theme', 'defaultRackHeight', 'uNumbering', 'showNewLayoutLabel'],
     body: () => [
       row('Title', textInput(() => values.title, (v) => { values.title = v; }, { name: 'title' }), 'Shown in the browser tab.'),
       row('Read-only', checkbox(() => values.readOnly, (v) => { values.readOnly = v; }, 'readOnly'), 'Visitors can look, search and export, but not change anything.'),
+      row('"New layout" label', checkbox(() => values.showNewLayoutLabel, (v) => { values.showNewLayoutLabel = v; }, 'showNewLayoutLabel'), 'Show "New layout" beside the name of a layout started from nothing.'),
       row('Theme', select(() => values.theme, (v) => { values.theme = v; }, [{ value: 'auto', label: 'Follow the browser' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], 'theme')),
       row('New rack height (U)', numberInput(() => values.defaultRackHeight, (v) => { values.defaultRackHeight = Math.round(v); }, { min: 1, name: 'defaultRackHeight' })),
       row('U numbering', select(() => values.uNumbering, (v) => { values.uNumbering = v; }, [{ value: 'bottom-up', label: 'U1 at the bottom' }, { value: 'top-down', label: 'U1 at the top' }], 'uNumbering')),

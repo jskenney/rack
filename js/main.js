@@ -1265,7 +1265,8 @@ function render(state) {
   el.siteName.readOnly = !editable;
   if (document.activeElement !== el.siteName) el.siteName.value = site.name || '';
   // A layout started from nothing has no source worth showing.
-  el.source.textContent = source && source !== 'New layout' ? source : '';
+  const sourceShown = source && (source !== 'New layout' || config.showNewLayoutLabel) ? source : '';
+  el.source.textContent = sourceShown;
   el.siteName.title = source && source !== 'New layout' ? `Layout name (loaded from ${source})` : 'Layout name';
   el.saveState.hidden = !hasLayout;
   el.saveState.textContent = dirty

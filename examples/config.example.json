@@ -280,6 +280,7 @@
     "logon": ""
   },
   "startOver": true,
+  "showNewLayoutLabel": false,
   "buttons": {
     "sidebar": true,
     "views": true,
