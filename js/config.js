@@ -93,6 +93,9 @@ export const DEFAULTS = Object.freeze({
   showNewLayoutLabel: false,
   // Whether the top bar says where the layout came from: a file name, site.json, an address.
   showSource: false,
+  // Start with the left panel closed; the ☰ button opens it. A visitor's own
+  // choice, once made, is remembered and wins.
+  sidebarClosed: false,
   // Which buttons and controls the layout page shows. `false` hides one. This
   // tidies the page; it is not access control (see `readOnly` for that).
   buttons: {

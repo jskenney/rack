@@ -72,8 +72,11 @@ let loadedByAddress = false;
 
 const INVENTORY_PREF = 'rack:ui:left-panel-hidden';
 let inventoryHidden = false;
+let inventoryChosen = false;
 try {
-  inventoryHidden = localStorage.getItem(INVENTORY_PREF) === '1';
+  const stored = localStorage.getItem(INVENTORY_PREF);
+  inventoryChosen = stored === '1' || stored === '0';
+  inventoryHidden = stored === '1';
 } catch {
   // Without storage the panel simply starts shown.
 }
@@ -1884,6 +1887,9 @@ async function start() {
   }
   if (config.theme === 'light' || config.theme === 'dark') document.documentElement.dataset.theme = config.theme;
   applyButtons(config);
+  // The site's starting state applies until the visitor uses the ☰ button,
+  // and never when that button is hidden: the panel could not be reopened.
+  if (config.sidebarClosed && !inventoryChosen && config.buttons.sidebar !== false) inventoryHidden = true;
 
   // The template library: the server's when it gives one, else templates.json beside the page.
   let templatesFound = templatesResult;

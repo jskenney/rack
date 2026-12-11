@@ -167,6 +167,7 @@ hidden by default; show it with `"buttons": { "settings": true }`.
 | `uNumbering` | `"bottom-up"` | `"bottom-up"` puts U1 at the bottom; `"top-down"` at the top |
 | `startOver` | `true` | Offer the **Start over** button |
 | `showSource` | `false` | Show where the layout came from (a file name, `site.json`, an address) in the top bar |
+| `sidebarClosed` | `false` | Start with the left panel closed; the ☰ button opens it. A visitor's own choice, once made, is remembered in their browser and wins. Ignored when `buttons.sidebar` is `false` |
 | `showNewLayoutLabel` | `false` | Show "New layout" in the top bar beside a layout started from nothing |
 | `buttons` | see section 7 | Which controls the layout page shows |
 

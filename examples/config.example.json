@@ -282,6 +282,7 @@
   "startOver": true,
   "showNewLayoutLabel": false,
   "showSource": false,
+  "sidebarClosed": false,
   "buttons": {
     "sidebar": true,
     "views": true,
