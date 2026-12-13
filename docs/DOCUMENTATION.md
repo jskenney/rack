@@ -780,14 +780,15 @@ that save, every later one, and any unsaved changes.
 
 ### Import
 
-**Import** at the bottom right takes one file, chosen or dropped on the
-dialog. What happens depends on the file, and every import shows a summary
+**Import** at the bottom right takes one file (or several lshw reports),
+chosen or dropped on the dialog. What happens depends on the file, and every import shows a summary
 before anything changes. One undo reverses a whole import.
 
 | File | Effect |
 |---|---|
 | Devices CSV | Adds devices, or updates those with the same serial or name |
 | Cables CSV | Adds, updates or moves cables |
+| lshw reports (JSON) | Fills in the hardware of the devices they are named after; several at once |
 | Templates JSON | Adds its templates to this layout |
 | Layout JSON | Replaces the layout on screen |
 
@@ -824,6 +825,54 @@ Any other column is kept as an extra field named after its heading.
 
 The easiest way to get the format right is to export devices first and edit
 that file.
+
+### Importing hardware from lshw
+
+On Ubuntu and other Linux servers, `lshw` reports what the machine is made
+of. Save one report per server, named after the device's **name** or
+**hostname** in the layout:
+
+```bash
+sudo lshw -json > "$(hostname).json"
+```
+
+Choose the files in **Import**, or drop them on the page; several reports
+can go in together. A summary lists each device and what was read, and each
+report that matched no device, before anything changes.
+
+| Read from the report | Recorded as |
+|---|---|
+| System vendor, product, serial | Manufacturer, model, serial |
+| Motherboard and BIOS | Motherboard model and serial; a `BIOS` firmware line |
+| Processors | CPUs: model, quantity, GHz, cores each |
+| Memory modules | Memory: type, quantity, GB each, MHz |
+| Disks | Storage: quantity, size, model (serial for a single drive) |
+| Storage controllers, GPUs, power supplies | Controllers, add-in cards, PSUs |
+| Physical network interfaces | Ports, with MAC, IP address and the interface name (`eno1`) |
+
+- **Matching:** the file name without its extension (`web-01.json`,
+  `web-01.example.net.json`, `lshw-web-01.txt`) is compared with each
+  device's name, hostname and full host name, ignoring case. If none
+  matches, the host name inside the report is tried. A name two devices
+  share is skipped.
+- **Nothing else changes:** position, cables, notes, status, tags and the
+  IPMI port are left alone, and a part the report does not mention keeps
+  what was recorded. CPUs, memory, storage, controllers and PSUs are
+  replaced as whole lists when the report has them.
+- **Ports:** an interface goes to the port that already records its MAC,
+  interface name or IP address; otherwise to the next free port of the same
+  speed; otherwise a port is added. Existing ports are never removed.
+- **What lshw cannot tell:** the BMC's address, whether an NVMe drive is
+  M.2, U.2 or U.3 (the type recorded before is kept), and often whether a
+  SATA drive is an SSD (guessed from the model, else left empty). Unfilled
+  vendor text such as "To Be Filled By O.E.M." is ignored.
+- Run `lshw` with `sudo`; without it serials and memory modules are missing.
+
+The same conversion runs without a browser:
+
+```bash
+node tools/lshw-import.mjs site.json reports/*.json -o site.new.json
+```
 
 ### Importing cables from a spreadsheet
 

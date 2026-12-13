@@ -1078,6 +1078,20 @@ and placed beside the page by whoever runs the site.
 The layout page's status bar has a **Settings** button that opens it,
 hidden by default (`buttons.settings`).
 
+### 5.30 Importing hardware from lshw
+
+`js/model/lshw.js` reads `lshw -json` reports. A report is matched to one
+device by its file name (else the host name inside it) against the device's
+name, hostname or full host name, and fills in identity, board, BIOS, CPUs,
+memory, drives, controllers, GPUs, power supplies and physical network
+interfaces (MAC, IP, interface name). It never creates or moves devices,
+never removes ports, and leaves alone whatever a report does not mention.
+An interface is given the port that records its MAC, name or IP, else the
+next free matching port, else a new port. The Import dialog and a drop on
+the page take several reports at once and show a per-device summary first;
+`tools/lshw-import.mjs` runs the same code under Node. A made-up report is
+in `examples/lshw/web-01.json`.
+
 ### 5.27 Importing cables from CSV
 
 The columns are the ones the Cables export writes. Only `From` and `To` are

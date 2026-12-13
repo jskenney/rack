@@ -7,13 +7,14 @@ import { h } from './dom.js';
  * @param {{kinds: {title: string, text: string}[], accept: string, onFile: (file: File, handle?: Promise<any>) => void}} o
  */
 export function showImport({ kinds, accept, onFile }) {
-  const take = (file, handle) => {
-    if (!file) return;
+  const take = (files, handle) => {
+    const list = [...(files || [])];
+    if (!list.length) return;
     dialog.close();
-    onFile(file, handle);
+    onFile(list[0], handle, list);
   };
-  const input = h('input', { type: 'file', accept, hidden: true });
-  input.addEventListener('change', () => take(input.files[0]));
+  const input = h('input', { type: 'file', accept, multiple: true, hidden: true });
+  input.addEventListener('change', () => take(input.files));
   const zone = h('div', { class: 'drop-zone', role: 'button', tabindex: 0, 'aria-label': 'Choose a file to import, or drop one here' },
     h('strong', { text: 'Drop a file here' }),
     h('span', { class: 'hint', text: 'or' }),
@@ -22,7 +23,7 @@ export function showImport({ kinds, accept, onFile }) {
   zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
   const dialog = h('dialog', { class: 'dialog transfer-dialog' },
     h('h2', { text: 'Import' }),
-    h('p', { text: 'One file at a time. What happens depends on what the file is; nothing changes until you confirm.' }),
+    h('p', { text: 'One file at a time, except lshw reports. What happens depends on what the file is; nothing changes until you confirm.' }),
     h('dl', { class: 'transfer-kinds' }, kinds.map((k) => [h('dt', { text: k.title }), h('dd', { text: k.text })])),
     zone, input,
     h('div', { class: 'dialog-actions' }, h('button', { type: 'button', text: 'Close', onclick: () => dialog.close() })));
@@ -42,7 +43,7 @@ export function showImport({ kinds, accept, onFile }) {
     e.stopPropagation();
     zone.classList.remove('over');
     const item = [...(e.dataTransfer.items || [])].find((i) => i.kind === 'file');
-    take(e.dataTransfer.files[0], item?.getAsFileSystemHandle?.());
+    take(e.dataTransfer.files, item?.getAsFileSystemHandle?.());
   });
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);

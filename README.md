@@ -47,6 +47,11 @@ Documentation:
   any cable in a run highlights the whole run end to end.
 - The **Cables** view lists every cable, sortable and searchable, with a CSV
   export of the fields you tick.
+- **Hardware from lshw:** save `sudo lshw -json > "$(hostname).json"` on each
+  server and import the files (several at once). Each updates the device with
+  that name or hostname: make, model, serial, CPUs, memory, drives and network
+  ports with MAC and IP addresses. `node tools/lshw-import.mjs site.json
+  reports/*.json -o site.new.json` does the same from a shell.
 - **Cables from a CSV:** Import also reads a cable list. It needs `From` and
   `To` columns naming devices in the layout; `From port`, `To port`, `Label`,
   `Type`, `Colour`, `Length` and `Notes` are read when present. A row for a

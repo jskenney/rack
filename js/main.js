@@ -41,6 +41,7 @@ import { deviceBoxInUndrawnRack, fillAllRacks, renderRacks, sortedRacks } from '
 import { renderFloor } from './ui/floor.js';
 import { inventoryRows } from './model/inventory.js';
 import { importCables, looksLikeCables } from './model/cable-import.js';
+import { importLshw, looksLikeLshw } from './model/lshw.js';
 import { importDevices, parseCsv } from './model/import.js';
 import { applyBefore, beforeOf, canRestoreBefore, describeChanges, restoreBefore, withHistoryEntry } from './model/history.js';
 import { showHistory } from './ui/history.js';
@@ -275,11 +276,51 @@ async function importTemplatesFile(data, name) {
   showMessage(`Imported ${plural(parsed.templates.length, 'template')} from ${name}. They are under Templates in the left panel.`, 'info', { timeout: 6000 });
 }
 
+/** Update devices from `lshw -json` reports, one per machine, after showing what each would do. */
+async function importLshwReports(reports) {
+  const config = store.state.config;
+  if (config.readOnly) return showMessage('This page is read-only, so nothing can be imported.');
+  if (!store.state.site) return showMessage('These are lshw reports, and there is no layout with devices to update yet.');
+  // A trial run on a copy says what would happen before anything changes.
+  const trial = importLshw(structuredClone(store.state.site), config, reports);
+  const lines = [...trial.updated.map((u) => `${u.name}: ${u.text}`), ...trial.notes];
+  const details = [...lines.slice(0, 14), lines.length > 14 ? `…and ${lines.length - 14} more` : null].filter(Boolean);
+  const what = reports.length === 1 ? reports[0].name : plural(reports.length, 'lshw report');
+  if (!trial.updated.length) {
+    return ask({ title: `Nothing to import from ${what}`, text: 'A report updates the device whose name or hostname is the file\'s name (web-01.json), or else the host name inside the report.', details, actions: [{ label: 'Close', value: false }] });
+  }
+  const ok = await ask({
+    title: `Update ${plural(trial.updated.length, 'device')} from ${what}?`,
+    text: 'Make, model, serial, board, BIOS, CPUs, memory, drives, controllers, GPUs, power supplies and network ports (with MAC and IP addresses) are set from what each machine reports. Position, cables, notes and anything a report does not mention stay as they are. One undo reverses the whole import.',
+    details,
+    actions: [{ label: 'Cancel', value: false }, { label: 'Update', value: true }],
+  });
+  if (!ok) return;
+  store.change((site) => { importLshw(site, config, reports); });
+  showMessage(`Updated ${plural(trial.updated.length, 'device')} from ${what}.`, 'info', { timeout: 6000 });
+}
+
+/** Several files at once are taken only as lshw reports; anything else is one file at a time. */
+async function openFiles(files, handlePromise) {
+  const list = [...(files || [])];
+  if (list.length <= 1) return openFile(list[0], handlePromise);
+  const reports = [];
+  for (const file of list) {
+    const result = isCsv(file) ? { status: 'error' } : await readJsonFile(file);
+    if (result.status !== 'ok' || !looksLikeLshw(result.data)) {
+      return showMessage(`Several files at once are read as lshw reports, and ${file.name} is not one. Import other files one at a time.`);
+    }
+    reports.push({ name: file.name, data: result.data });
+  }
+  return importLshwReports(reports);
+}
+
 async function openFile(file, handlePromise) {
   if (!file) return;
   if (isCsv(file)) return importCsvFile(file);
   const result = await readJsonFile(file);
   if (result.status === 'error') return showMessage(result.error);
+  if (looksLikeLshw(result.data)) return importLshwReports([{ name: file.name, data: result.data }]);
   // A templates file (no racks or devices of its own) adds templates; a layout replaces the layout.
   const isLayoutFile = Array.isArray(result.data?.racks) || Array.isArray(result.data?.devices);
   if (!isLayoutFile && looksLikeTemplates(result.data)) return importTemplatesFile(result.data, file.name);
@@ -1596,10 +1637,11 @@ function wireControls() {
   });
   $('import-devices').addEventListener('click', () => showImport({
     accept: '.csv,text/csv,.json,application/json',
-    onFile: openFile,
+    onFile: (file, handle, files) => openFiles(files || [file], handle),
     kinds: [
       { title: 'Devices — a CSV file', text: 'Adds devices, or updates those with the same serial or name. Only Name or Serial is required; any column Export writes for devices is read, plus IP, IPMI IP, MAC, CPU, RAM, Storage and others. Columns it does not know are kept as extra fields.' },
       { title: 'Cables — a CSV file', text: 'Needs From and To columns naming devices already in the layout; From port, To port, Label, Type, Colour, Length and Notes are read when present. A row for a cable that is already there updates it, so the Cables export can be edited and read back.' },
+      { title: 'Hardware — lshw reports', text: 'The output of “sudo lshw -json” from a server, saved in a file named after the device’s name or hostname (web-01.json). Fills in make, model, serial, CPUs, memory, drives and network ports with their MAC and IP addresses. Several reports can be chosen or dropped together.' },
       { title: 'Templates — a JSON file', text: 'A templates.json from the template designer. Its templates are added to this layout’s templates; one already here is replaced.' },
       { title: 'A whole layout — a JSON file', text: 'A layout saved from this page. It replaces the layout on screen, after asking if you have unsaved changes.' },
     ],
@@ -1786,7 +1828,7 @@ function wireControls() {
     el.dropHint.hidden = true;
     // The handle must be asked for during the drop itself; it lets Save write back to that file.
     const item = [...(e.dataTransfer.items || [])].find((i) => i.kind === 'file');
-    openFile(e.dataTransfer.files[0], item?.getAsFileSystemHandle?.());
+    openFiles(e.dataTransfer.files, item?.getAsFileSystemHandle?.());
   });
 
   window.addEventListener('pagehide', () => persistTimer && persistNow());
