@@ -842,29 +842,43 @@ report that matched no device, before anything changes.
 
 | Read from the report | Recorded as |
 |---|---|
-| System vendor, product, serial | Manufacturer, model, serial |
+| System vendor, product, serial | Serial; manufacturer and model only where none is recorded; hostname if empty |
 | Motherboard and BIOS | Motherboard model and serial; a `BIOS` firmware line |
-| Processors | CPUs: model, quantity, GHz, cores each |
+| Processors | CPUs: model, quantity, cores each (GHz only when the name states it) |
 | Memory modules | Memory: type, quantity, GB each, MHz |
-| Disks | Storage: quantity, size, model (serial for a single drive) |
-| Storage controllers, GPUs, power supplies | Controllers, add-in cards, PSUs |
+| Disks | Storage: quantity, size, model (serial for a single drive); a RAID card's volume is one line named "RAID volume on …" |
+| RAID and SAS controllers, GPUs, power supplies | Controllers, add-in cards, PSUs (with watts) |
 | Physical network interfaces | Ports, with MAC, IP address and the interface name (`eno1`) |
 
 - **Matching:** the file name without its extension (`web-01.json`,
   `web-01.example.net.json`, `lshw-web-01.txt`) is compared with each
-  device's name, hostname and full host name, ignoring case. If none
-  matches, the host name inside the report is tried. A name two devices
-  share is skipped.
+  device's name, hostname and full host name, ignoring case; a device
+  named `web-01 (apt)` is also found as `web-01`. If none matches, the host
+  name inside the report is tried. A name two devices share is skipped and
+  both are named in the summary.
 - **Nothing else changes:** position, cables, notes, status, tags and the
   IPMI port are left alone, and a part the report does not mention keeps
   what was recorded. CPUs, memory, storage, controllers and PSUs are
   replaced as whole lists when the report has them.
+- **Make and model:** what you typed stays, since a model also ties the
+  device to its template; the report only fills them in when empty.
 - **Ports:** an interface goes to the port that already records its MAC,
-  interface name or IP address; otherwise to the next free port of the same
-  speed; otherwise a port is added. Existing ports are never removed.
+  interface name or IP address. The rest go card by card: a two-port card
+  takes a block of two ports of its kind, and where one port of the block
+  is cabled, the interface that has a link is given that port. A 100G card
+  linked at 40G reports 40G; it still takes the 100G block you defined. A
+  port is added only when nothing suits. Existing ports are never removed
+  or changed in kind.
+- **CPU speed:** the report holds the speed at that moment and the turbo
+  limit, not the rated speed, so GHz is recorded only when the CPU's name
+  states it; a speed typed for the same CPU is kept.
+- **RAID:** drives behind a RAID controller are not in the report, only
+  the volumes it presents.
 - **What lshw cannot tell:** the BMC's address, whether an NVMe drive is
-  M.2, U.2 or U.3 (the type recorded before is kept), and often whether a
-  SATA drive is an SSD (guessed from the model, else left empty). Unfilled
+  M.2, U.2 or U.3 (the type recorded before is kept, else it is left
+  empty), and often whether a SATA drive is an SSD (guessed from the model,
+  else left empty). Onboard SATA controllers and built-in graphics are left
+  out. Unfilled
   vendor text such as "To Be Filled By O.E.M." is ignored.
 - Run `lshw` with `sudo`; without it serials and memory modules are missing.
 

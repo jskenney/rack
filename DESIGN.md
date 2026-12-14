@@ -1086,8 +1086,11 @@ name, hostname or full host name, and fills in identity, board, BIOS, CPUs,
 memory, drives, controllers, GPUs, power supplies and physical network
 interfaces (MAC, IP, interface name). It never creates or moves devices,
 never removes ports, and leaves alone whatever a report does not mention.
-An interface is given the port that records its MAC, name or IP, else the
-next free matching port, else a new port. The Import dialog and a drop on
+Make and model are only filled in when empty. An interface is given the
+port that records its MAC, name or IP; the rest are placed card by card onto
+blocks of the same size and kind (a cage port may be rated faster than the
+link the card reports), with linked interfaces on cabled ports, else onto
+single ports that suit, else new ports. The Import dialog and a drop on
 the page take several reports at once and show a per-device summary first;
 `tools/lshw-import.mjs` runs the same code under Node. A made-up report is
 in `examples/lshw/web-01.json`.
