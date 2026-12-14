@@ -89,6 +89,14 @@ test('importLshw finds "web-01 (apt)" by its leading host name, and grows a bloc
   equal(site.devices[0].portGroups.map((g) => [g.count, g.speed, g.connector]), [[2, '10G', 'RJ45'], [2, '100G', 'QSFP28']]);
 });
 
+test('readLshw names an ARM CPU from its version and takes a fixed speed as rated', () => {
+  const report = { id: 'arm-01', class: 'system', children: [{ id: 'core', class: 'bus', product: 'B1', children: [
+    { id: 'cpu', class: 'processor', product: 'ARMv8 (X64-30)', vendor: 'Example(R)', version: 'Example(R) Alto(R) Processor', units: 'Hz', size: 3000000000, capacity: 3000000000, configuration: { cores: '64' } },
+  ] }, { id: 'power:0', class: 'power', description: 'PS-800', vendor: 'Example Power' }] };
+  const f = readLshw(report, config);
+  equal([f.cpus, f.psus], [[{ model: 'Example Alto X64-30', speedGHz: 3, cores: 64, count: 1 }], [{ model: 'Example Power PS-800', count: 1 }]]);
+});
+
 test('importLshw skips a name shared by two devices', () => {
   const site = { devices: [{ id: 'a', name: 'web-01' }, { id: 'b', name: 'x', hostname: 'web-01' }] };
   const r = importLshw(site, config, [{ name: 'web-01.json', data: SAMPLE }]);

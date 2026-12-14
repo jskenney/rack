@@ -121,13 +121,18 @@ export function readLshw(data, config) {
     } else if (node.class === 'memory' && id === 'firmware') {
       facts.bios = [real(node.version), real(node.date) && `(${clean(node.date)})`].filter(Boolean).join(' ');
     } else if (node.class === 'processor' && !node.disabled && real(node.product)) {
-      const model = clean(node.product).replace(/\((R|TM)\)/gi, '').replace(/\s+/g, ' ');
+      const tidy = (text) => clean(text).replace(/\((R|TM)\)/gi, '').replace(/\s+/g, ' ').trim();
+      // An ARM CPU's product is only its architecture, "ARMv8 (Q64-30)"; its name is in the version.
+      const arm = clean(node.product).match(/^ARMv\d+\s*(?:\(([^()]+)\))?$/i);
+      const model = arm && real(node.version) ? [tidy(node.version).replace(/\s+Processor$/i, ''), arm[1]].filter(Boolean).join(' ') : tidy(node.product);
       const rated = model.match(/@\s*([\d.]+)\s*GHz/i);
+      // A CPU that reports one speed as both its current and its top speed runs at a fixed, rated speed.
+      const fixed = num(node.size) && num(node.size) === num(node.capacity) ? Number((node.size / 1e9).toFixed(2)) : '';
       // Only the name gives the rated speed: `size` is what the CPU happened to be
       // running at when the report was made, and `capacity` its turbo limit.
       cpus.push({
         model: model.replace(/\s*@.*$/, '').replace(/\s+\d+-Core\b.*$/i, '').replace(/\s+(CPU|Processor)$/i, '').trim(),
-        speedGHz: rated ? Number(rated[1]) : '',
+        speedGHz: rated ? Number(rated[1]) : fixed,
         cores: num(node.configuration?.cores) || '',
       });
     } else if (node.class === 'memory' && /^bank/i.test(id) && num(node.size)) {
