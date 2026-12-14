@@ -31,6 +31,7 @@ export const SAMPLE = {
           nic(1, 'pci@0000:18:00.1', { product: 'Ethernet Controller 10G', capacity: 10000000000, configuration: { driver: 'exnic', link: 'no', port: 'twisted pair' } }),
           { id: 'network:2', class: 'network', description: 'Ethernet interface', product: 'Ethernet Virtual Function', businfo: 'pci@0000:18:02.0', logicalname: 'eno1v0', serial: '02:00:5e:20:00:99' },
           { id: 'display', class: 'display', description: 'VGA compatible controller', product: 'ASPEED Graphics Family', vendor: 'ASPEED Technology, Inc.', businfo: 'pci@0000:03:00.0' },
+          { id: 'display:3', class: 'display', description: 'VGA compatible controller', product: 'Example Devices', vendor: 'Example Devices', businfo: 'pci@0000:0c:00.0' },
           { id: 'display:2', class: 'display', description: 'VGA compatible controller', product: 'Raphael', vendor: 'Example Devices', businfo: 'pci@0000:0b:00.0' },
           // A two-port 100G card linked at 40G: no "port", no "fibre", only a link speed.
           { id: 'network:3', class: 'network', description: 'Ethernet interface', product: 'EX27800 Family [ExampleNet-5]', vendor: 'Example Networks', businfo: 'pci@0000:c1:00.0', logicalname: 'enp193s0f0np0', serial: '02:00:5e:30:00:01', units: 'bit/s', capacity: 40000000000, configuration: { driver: 'exnet', link: 'no' }, capabilities: { ethernet: true, physical: 'Physical interface', '40000bt-fd': '40Gbit/s (full duplex)' } },

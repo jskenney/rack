@@ -214,6 +214,14 @@
               "businfo": "pci@0000:03:00.0"
             },
             {
+              "id": "display:3",
+              "class": "display",
+              "description": "VGA compatible controller",
+              "product": "Example Devices",
+              "vendor": "Example Devices",
+              "businfo": "pci@0000:0c:00.0"
+            },
+            {
               "id": "display:2",
               "class": "display",
               "description": "VGA compatible controller",

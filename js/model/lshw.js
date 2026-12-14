@@ -158,7 +158,9 @@ export function readLshw(data, config) {
     } else if (node.class === 'storage' && /^pci@/.test(bus) && !/non-volatile|nvme|sata|ahci|\bide\b/i.test(`${text} ${node.product}`)) {
       const type = /raid/i.test(text) ? 'RAID' : /serial attached|sas/i.test(text) ? 'HBA' : clean(text.replace(/ controller$/i, ''));
       facts.controllers.push({ node, type, model: [real(node.vendor), real(node.product)].filter(Boolean).join(' '), firmware: real(node.configuration?.firmware) });
-    } else if (node.class === 'display' && /^pci@/.test(bus) && !INTEGRATED_GPU.test(`${node.vendor} ${node.product}`)) {
+    } else if (node.class === 'display' && /^pci@/.test(bus) && !INTEGRATED_GPU.test(`${node.vendor} ${node.product}`)
+      // Graphics the system cannot name (its product is only its vendor again) are a CPU's own.
+      && real(node.product) && !same(node.product, node.vendor)) {
       facts.cards.push({ type: 'GPU', model: [real(node.vendor), real(node.product)].filter(Boolean).join(' ') });
     } else if (node.class === 'power' && !/battery/i.test(`${id} ${text}`) && (real(node.product) || real(text) || num(node.capacity))) {
       // The capacity is in watts, whatever unit the report gives it.
