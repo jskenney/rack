@@ -82,9 +82,11 @@ test('importLshw adds ports to a device that has none, and falls back to the hos
 });
 
 test('importLshw finds "web-01 (apt)" by its leading host name, and grows a block its card only half fits', () => {
-  const site = { cables: [], devices: [{ id: 'a', name: 'web-01 (apt)', portGroups: [{ id: 'g', count: 2, speed: '10G', connector: 'RJ45' }, { id: 'q', count: 1, speed: '100G', connector: 'QSFP28' }] }, { id: 'b', name: 'web-011' }] };
+  const site = { cables: [{ id: 'c', a: { device: 'a', port: 'q:1' }, b: { device: 'b' } }], devices: [{ id: 'a', name: 'web-01 (apt)', portGroups: [{ id: 'g', count: 2, speed: '10G', connector: 'RJ45' }, { id: 'q', count: 1, speed: '100G', connector: 'QSFP28' }] }, { id: 'b', name: 'web-011' }] };
   const r = importLshw(site, config, [{ name: 'web-01.json', data: SAMPLE }]);
   equal([r.updated.map((u) => u.name), site.devices[0].hostname], [['web-01 (apt)'], 'web-01']);
+  // The interface with a link takes the cabled port that was there; the other gets the added one.
+  equal(Object.values(site.devices[0].ports).filter((x) => /^enp193/.test(x.name)).map((x) => x.name), ['enp193s0f1np1', 'enp193s0f0np0']);
   // The second port of the card is added as 100G QSFP28, like the one typed by hand, not as the 40G it reports.
   equal(site.devices[0].portGroups.map((g) => [g.count, g.speed, g.connector]), [[2, '10G', 'RJ45'], [2, '100G', 'QSFP28']]);
 });

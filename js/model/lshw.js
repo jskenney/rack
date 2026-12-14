@@ -56,7 +56,7 @@ function driveSize(bytes) {
 const SSD = /ssd|solid state|\bMZ[0-9A-Z]{2}|MTFD|micron_|\bCT\d+[A-Z]|intel ss|KINGSTON S|\bSD[A-Z0-9]{4,}|THNS|\bKPM|\bPX0|\bXS\d+/i;
 const HDD = /^(ST\d|WDC? ?WD|WUH|WUS|HGST|HUS|HUH|HUC|TOSHIBA (M|D|H)|MG0|MB0|AL1|HITACHI)/i;
 function driveType(model, nvme) {
-  if (nvme) return ''; // M.2, U.2 or U.3 cannot be told from the report
+  if (nvme) return /\bM\.?2\b/i.test(model) ? 'nvme-m2' : /\bU\.?3\b/i.test(model) ? 'nvme-u3' : /\bU\.?2\b/i.test(model) ? 'nvme-u2' : ''; // only told when the model's name says so
   if (SSD.test(model)) return 'ssd';
   if (HDD.test(model)) return 'hdd';
   return '';
@@ -249,9 +249,13 @@ function applyNics(device, nics, cabled) {
       byLink.forEach((nic, i) => set(byCable[i].id, nic));
     }
   }
-  for (const card of cards) if (!card.done) left.push(...card);
+  // Of a card that found no block, the interfaces with a link go first where a cabled port is
+  // waiting for one; otherwise they keep the order the machine numbers them in.
+  const waitingCable = free().some((p) => cabled.has(p.id) && blank(p));
+  for (const card of cards) if (!card.done) left.push(...(waitingCable ? [...card].sort((a, b) => Number(b.link) - Number(a.link)) : card));
   for (const nic of left) {
     const ports = free().filter(blank);
+    if (nic.link) ports.sort((a, b) => Number(cabled.has(b.id)) - Number(cabled.has(a.id)));
     const port = ports.find((p) => fit(p, nic) === 2) ?? ports.find((p) => fit(p, nic) === 1);
     if (port) { set(port.id, nic); continue; }
     // A new port is like the one its card-mate was given: that one's kind was set by hand.
